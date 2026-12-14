@@ -1,0 +1,202 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Billing and Operations</title><style>
+:root{--bg:#fff;--fg:#1f1f1f;--mu:#6b6b6b;--bd:#c9c9c9;--mod:#f4f4f2;--ln:#8a8a8a;--co:#D85A30;
+--uc:#EEEDFE;--ucs:#534AB7;--uct:#3C3489;--rp:#E1F5EE;--rps:#0F6E56;--rpt:#085041;--ad:#EFEFEF;--ads:#5E5E5E;--adt:#444;
+--ru:#FBEAF0;--rus:#993556;--rut:#72243E;--en:#FAEEDA;--ens:#854F0B;--ent:#633806}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1b1a;--fg:#ececec;--mu:#a3a3a3;--bd:#555;--mod:#262624;--ln:#9a9a9a;--co:#F0997B;
+--uc:#3C3489;--ucs:#AFA9EC;--uct:#EEEDFE;--rp:#085041;--rps:#5DCAA5;--rpt:#E1F5EE;--ad:#444;--ads:#B3B3B3;--adt:#EFEFEF;
+--ru:#72243E;--rus:#ED93B1;--rut:#FBEAF0;--en:#633806;--ens:#EF9F27;--ent:#FAEEDA}}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+svg{max-width:1100px;display:block;margin:0 auto}text{fill:var(--fg);font-size:13px}.h{font-weight:500;font-size:14px}.s{fill:var(--mu);font-size:12px}
+.mod{fill:var(--mod);stroke:var(--bd);stroke-width:.5}.prog{fill:none;stroke:var(--mu);stroke-width:.8;stroke-dasharray:6 4}.bar{fill:var(--fg)}
+.ln{fill:none;stroke:var(--ln);stroke-width:1.3}.ln.rd{stroke-dasharray:5 4}.ln.un{stroke-dasharray:1 4}.ln.fo{stroke:var(--co)}
+.stop rect{stroke-width:.6}.stop text{font-size:11.5px}a{cursor:pointer}
+.uc rect{fill:var(--uc);stroke:var(--ucs)}.uc text{fill:var(--uct)}.rp rect{fill:var(--rp);stroke:var(--rps)}.rp text{fill:var(--rpt)}
+.ad rect,.ot rect{fill:var(--ad);stroke:var(--ads)}.ad text,.ot text{fill:var(--adt)}.ru rect{fill:var(--ru);stroke:var(--rus)}.ru text{fill:var(--rut)}
+.en rect{fill:var(--en);stroke:var(--ens)}.en text{fill:var(--ent)}
+.exit ellipse,.exit rect:not(.bar),.exit path{fill:var(--rp);stroke:var(--rps);stroke-width:.6}.exit.port rect:not(.bar),.exit.outside rect:not(.bar){fill:var(--mod);stroke:var(--ads)}
+.exit.fo ellipse,.exit.fo rect:not(.bar),.exit.fo path{stroke:var(--co)}.door{cursor:default}
+svg.pick [data-d]{opacity:.13}svg.pick [data-d].on{opacity:1}
+</style><style>.tube{fill:var(--bg);stroke:var(--fg);stroke-width:1.1}.chev{fill:none;stroke:var(--fg);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ln.in{opacity:.13;stroke-width:1}.bar.lo{fill:var(--bg);stroke:var(--fg);stroke-width:1.2}.hit{fill:transparent;stroke:none}.chip rect{fill:var(--mod);stroke:var(--ads);stroke-width:.6}.store{fill:none;stroke:var(--rps);stroke-width:.8}.door{cursor:pointer}
+svg.pick .ln.in.on{opacity:1;stroke-width:1.5}.fl{fill:none;stroke:var(--ucs);stroke-width:2.2;stroke-linecap:round}.flbar{fill:var(--ucs)}.flt{fill:var(--ucs);font-size:12px;font-weight:500}.bdg rect{fill:var(--ucs)}.bdg text{fill:#fff;font-size:11px;font-weight:500}h2{font-size:15px;font-weight:500;max-width:1100px;margin:18px auto 6px}.steps{max-width:1100px;margin:0 auto;padding:0;list-style:none}.steps li{display:flex;gap:10px;margin:7px 0;font-size:13.5px}.num{flex:none;width:22px;height:22px;border-radius:11px;background:var(--ucs);color:#fff;font-size:12px;font-weight:500;display:flex;align-items:center;justify-content:center}.cond{color:var(--mu);font-size:12px}code{font-family:ui-monospace,Menlo,monospace;font-size:12px}.note{max-width:1100px;margin:6px auto;color:var(--mu);font-size:13px}</style></head><body><svg viewBox="0 0 1200 780" width="100%" role="img"><title>Billing and Operations: doors, pipes, data</title><desc>The two modules inside one running program, the pipes between them, the ways in, the other modules they use and the stored data they reach.</desc><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect class="prog" x="150" y="112" width="900" height="474" rx="16"/><text class="s" x="166" y="132">One running program</text><rect class="store" x="263" y="616" width="713" height="132" rx="14"/><text class="s" x="253" y="664" text-anchor="end">Stored data: one database</text><text class="s" x="30" y="40">Other programs</text>
+<g class="ext"><rect class="prog" x="181" y="56" width="90" height="28" rx="8"/><text class="t" x="226" y="74" text-anchor="middle">CardVault</text></g>
+<g class="ext"><rect class="prog" x="285" y="56" width="141" height="28" rx="8"/><text class="t" x="355" y="74" text-anchor="middle">QboServiceClient</text></g>
+<path class="ln wr" d="M325 143L355 90" marker-end="url(#ah)"/><rect class="bar" x="333" y="109" width="18" height="6"/>
+<g class="ext"><rect class="prog" x="440" y="40" width="126" height="44" rx="8"/><text class="t" x="503" y="58" text-anchor="middle">GoogleGeocoder</text><text class="t" x="503" y="74" text-anchor="middle">GooglePlaces</text></g>
+<path class="ln wr" d="M483 143L503 90" marker-end="url(#ah)"/><rect class="bar" x="485" y="109" width="18" height="6"/>
+<g class="ext"><rect class="prog" x="580" y="40" width="126" height="44" rx="8"/><text class="t" x="643" y="58" text-anchor="middle">ResendEmail</text><text class="t" x="643" y="74" text-anchor="middle">RingCentralSms</text></g>
+<path class="ln wr" d="M561 143L643 90" marker-end="url(#ah)"/><rect class="bar" x="597" y="109" width="18" height="6"/>
+<g class="ext"><rect class="prog" x="720" y="40" width="141" height="44" rx="8"/><text class="t" x="790" y="58" text-anchor="middle">IonServiceWrites</text><text class="t" x="790" y="74" text-anchor="middle">IonSession</text></g>
+<path class="ln wr" d="M639 143L790 90" marker-end="url(#ah)"/><rect class="bar" x="714" y="109" width="18" height="6"/>
+<g class="ext"><rect class="prog" x="875" y="56" width="141" height="28" rx="8"/><text class="t" x="945" y="74" text-anchor="middle">IonServiceClient</text></g>
+<path class="ln wr" d="M717 143L945 90" marker-end="url(#ah)"/><rect class="bar" x="834" y="109" width="18" height="6"/>
+<rect class="mod" x="180" y="214" width="290" height="350" rx="12"/><text class="h" x="325.0" y="238" text-anchor="middle">Billing code</text>
+<rect class="mod" x="730" y="214" width="290" height="350" rx="12"/><text class="h" x="875.0" y="238" text-anchor="middle">Operations code</text>
+<path class="ln in wr fo" data-d="0" d="M184 302C260 302 416 494 416 560"/>
+<path class="ln in wr" data-d="0" d="M184 302C260 302 234 494 234 560"/>
+<path class="ln in rd" data-d="0" d="M184 302C260 302 307 284 307 218"/>
+<path class="ln in wr" data-d="0" d="M184 302C260 302 343 284 343 218"/>
+<path class="ln in wr" data-d="0" d="M184 302C260 302 270 284 270 218"/>
+<path class="ln in rd fo" data-d="0" d="M184 302C260 302 270 494 270 560"/>
+<path class="ln in rd" data-d="0" d="M184 302C260 302 416 284 416 218"/>
+<path class="ln in wr" data-d="0" d="M184 302C260 302 400 292 470 292"/>
+<path class="ln in rd fo" data-d="0" d="M184 302C260 302 307 494 307 560"/>
+<path class="ln in rd fo" data-d="0" d="M184 302C260 302 380 494 380 560"/>
+<path class="ln in wr" data-d="0" d="M184 302C260 302 400 264 470 264"/>
+<path class="ln in wr" data-d="0" d="M184 302C260 302 380 284 380 218"/>
+<path class="ln in wr" data-d="0" d="M184 302C260 302 400 348 470 348"/>
+<path class="ln in rd fo" data-d="0" d="M184 302C260 302 343 494 343 560"/>
+<path class="ln in rd" data-d="1" d="M184 389C260 389 234 284 234 218"/>
+<path class="ln in wr" data-d="1" d="M184 389C260 389 307 284 307 218"/>
+<path class="ln in wr" data-d="1" d="M184 389C260 389 343 284 343 218"/>
+<path class="ln in wr" data-d="1" d="M184 389C260 389 270 284 270 218"/>
+<path class="ln in rd fo" data-d="1" d="M184 389C260 389 270 494 270 560"/>
+<path class="ln in wr fo" data-d="1" d="M184 389C260 389 416 494 416 560"/>
+<path class="ln in wr" data-d="1" d="M184 389C260 389 234 494 234 560"/>
+<path class="ln in wr" data-d="1" d="M184 389C260 389 400 320 470 320"/>
+<path class="ln in rd" data-d="3" d="M466 376C390 376 234 494 234 560"/>
+<path class="ln in rd" data-d="4" d="M466 404C390 404 270 284 270 218"/>
+<path class="ln in rd fo" data-d="4" d="M466 404C390 404 270 494 270 560"/>
+<path class="ln in wr" data-d="4" d="M466 404C390 404 234 494 234 560"/>
+<path class="ln in wr" data-d="5" d="M466 432C390 432 234 494 234 560"/>
+<path class="ln in rd" data-d="6" d="M466 460C390 460 416 284 416 218"/>
+<path class="ln in rd" data-d="6" d="M466 460C390 460 270 284 270 218"/>
+<path class="ln in rd" data-d="7" d="M466 488C390 488 234 494 234 560"/>
+<path class="ln in rd fo" data-d="8" d="M466 516C390 516 270 494 270 560"/>
+<path class="ln in rd fo" data-d="8" d="M466 516C390 516 416 494 416 560"/>
+<path class="ln in rd" data-d="8" d="M466 516C390 516 234 494 234 560"/>
+<path class="ln in rd" data-d="9" d="M1016 302C940 302 800 460 730 460"/>
+<path class="ln in wr" data-d="9" d="M1016 302C940 302 957 284 957 218"/>
+<path class="ln in rd fo" data-d="9" d="M1016 302C940 302 813 494 813 560"/>
+<path class="ln in wr" data-d="9" d="M1016 302C940 302 937 494 937 560"/>
+<path class="ln in wr" data-d="9" d="M1016 302C940 302 793 284 793 218"/>
+<path class="ln in wr" data-d="9" d="M1016 302C940 302 848 284 848 218"/>
+<path class="ln in wr" data-d="9" d="M1016 302C940 302 800 376 730 376"/>
+<path class="ln in wr" data-d="9" d="M1016 302C940 302 800 432 730 432"/>
+<path class="ln in wr" data-d="9" d="M1016 302C940 302 902 284 902 218"/>
+<path class="ln in wr" data-d="9" d="M1016 302C940 302 968 494 968 560"/>
+<path class="ln in rd" data-d="9" d="M1016 302C940 302 800 488 730 488"/>
+<path class="ln in rd" data-d="9" d="M1016 302C940 302 800 516 730 516"/>
+<path class="ln in rd" data-d="10" d="M1016 389C940 389 968 494 968 560"/>
+<path class="ln in rd" data-d="10" d="M1016 389C940 389 800 460 730 460"/>
+<path class="ln in wr" data-d="10" d="M1016 389C940 389 937 494 937 560"/>
+<path class="ln in wr" data-d="10" d="M1016 389C940 389 902 284 902 218"/>
+<path class="ln in rd fo" data-d="10" d="M1016 389C940 389 906 494 906 560"/>
+<path class="ln in rd fo" data-d="10" d="M1016 389C940 389 844 494 844 560"/>
+<path class="ln in rd fo" data-d="10" d="M1016 389C940 389 813 494 813 560"/>
+<path class="ln in rd fo" data-d="10" d="M1016 389C940 389 875 494 875 560"/>
+<path class="ln in wr" data-d="11" d="M1016 476C940 476 902 284 902 218"/>
+<path class="ln in wr" data-d="11" d="M1016 476C940 476 968 494 968 560"/>
+<path class="ln in wr" data-d="11" d="M1016 476C940 476 800 404 730 404"/>
+<path class="ln in wr" data-d="11" d="M1016 476C940 476 937 494 937 560"/>
+<path class="ln in rd" data-d="11" d="M1016 476C940 476 800 460 730 460"/>
+<path class="ln in wr" data-d="11" d="M1016 476C940 476 957 284 957 218"/>
+<path class="ln in rd fo" data-d="11" d="M1016 476C940 476 813 494 813 560"/>
+<path class="ln in wr" data-d="11" d="M1016 476C940 476 793 284 793 218"/>
+<path class="ln in wr" data-d="11" d="M1016 476C940 476 800 376 730 376"/>
+<path class="ln in wr" data-d="11" d="M1016 476C940 476 800 432 730 432"/>
+<path class="ln in rd" data-d="11" d="M1016 476C940 476 800 488 730 488"/>
+<path class="ln in wr" data-d="11" d="M1016 476C940 476 848 284 848 218"/>
+<path class="ln in rd" data-d="12" d="M734 264C810 264 957 284 957 218"/>
+<path class="ln in wr" data-d="12" d="M734 264C810 264 937 494 937 560"/>
+<path class="ln in rd fo" data-d="12" d="M734 264C810 264 906 494 906 560"/>
+<path class="ln in wr" data-d="13" d="M734 292C810 292 937 494 937 560"/>
+<path class="ln in rd" data-d="14" d="M734 320C810 320 937 494 937 560"/>
+<path class="ln in rd" data-d="15" d="M734 348C810 348 800 516 730 516"/>
+<path class="ln in rd fo" data-d="15" d="M734 348C810 348 844 494 844 560"/>
+<path class="ln in wr" data-d="15" d="M734 348C810 348 937 494 937 560"/>
+<g class="pipe" data-d="0 12"><rect class="tube" x="475" y="254" width="250" height="20" rx="10"/><path class="chev" d="M709 259L715 264L709 269"/><text class="t" x="600.0" y="268" text-anchor="middle">BillsToIssue</text><rect class="bar" x="467" y="254" width="6" height="20"/><rect class="bar" x="727" y="254" width="6" height="20"/></g>
+<g class="pipe" data-d="0 13"><rect class="tube" x="475" y="282" width="250" height="20" rx="10"/><path class="chev" d="M709 287L715 292L709 297"/><text class="t" x="600.0" y="296" text-anchor="middle">HeldVisits</text><rect class="bar" x="467" y="282" width="6" height="20"/><rect class="bar" x="727" y="282" width="6" height="20"/></g>
+<g class="pipe" data-d="1 14"><rect class="tube" x="475" y="310" width="250" height="20" rx="10"/><path class="chev" d="M709 315L715 320L709 325"/><text class="t" x="600.0" y="324" text-anchor="middle">PlanTerms</text><rect class="bar" x="467" y="310" width="6" height="20"/><rect class="bar" x="727" y="310" width="6" height="20"/></g>
+<g class="pipe" data-d="0 15"><rect class="tube" x="475" y="338" width="250" height="20" rx="10"/><path class="chev" d="M709 343L715 348L709 353"/><text class="t" x="600.0" y="352" text-anchor="middle">WorkProduction</text><rect class="bar" x="467" y="338" width="6" height="20"/><rect class="bar" x="727" y="338" width="6" height="20"/></g>
+<g class="pipe" data-d="3 9 11"><rect class="tube" x="475" y="366" width="250" height="20" rx="10"/><path class="chev" d="M491 371L485 376L491 381"/><text class="t" x="600.0" y="380" text-anchor="middle">AgreementSupply</text><rect class="bar" x="467" y="366" width="6" height="20"/><rect class="bar" x="727" y="366" width="6" height="20"/></g>
+<g class="pipe" data-d="4 11"><rect class="tube" x="475" y="394" width="250" height="20" rx="10"/><path class="chev" d="M491 399L485 404L491 409"/><text class="t" x="600.0" y="408" text-anchor="middle">BillingAgreementEnds</text><rect class="bar" x="467" y="394" width="6" height="20"/><rect class="bar" x="727" y="394" width="6" height="20"/></g>
+<g class="pipe" data-d="5 9 11"><rect class="tube" x="475" y="422" width="250" height="20" rx="10"/><path class="chev" d="M491 427L485 432L491 437"/><text class="t" x="600.0" y="436" text-anchor="middle">BillingAgreements</text><rect class="bar" x="467" y="422" width="6" height="20"/><rect class="bar" x="727" y="422" width="6" height="20"/></g>
+<g class="pipe" data-d="6 9 10 11"><rect class="tube" x="475" y="450" width="250" height="20" rx="10"/><path class="chev" d="M491 455L485 460L491 465"/><text class="t" x="600.0" y="464" text-anchor="middle">Catalog</text><rect class="bar" x="467" y="450" width="6" height="20"/><rect class="bar" x="727" y="450" width="6" height="20"/></g>
+<g class="pipe" data-d="7 9 11"><rect class="tube" x="475" y="478" width="250" height="20" rx="10"/><path class="chev" d="M491 483L485 488L491 493"/><text class="t" x="600.0" y="492" text-anchor="middle">StandingAgreementIds</text><rect class="bar" x="467" y="478" width="6" height="20"/><rect class="bar" x="727" y="478" width="6" height="20"/></g>
+<g class="pipe" data-d="8 9 15"><rect class="tube" x="475" y="506" width="250" height="20" rx="10"/><path class="chev" d="M491 511L485 516L491 521"/><text class="t" x="600.0" y="520" text-anchor="middle">VisitSpend</text><rect class="bar" x="467" y="506" width="6" height="20"/><rect class="bar" x="727" y="506" width="6" height="20"/></g>
+<g class="door" data-d="0" data-own="0"><title>accrue, agreement, autopay, bill, billing, card, close, declines, discount, invoice, ion, issue, past, pay, portal, produce, revenue, task, terms, visits</title><path class="ln" d="M140 302H173" marker-end="url(#ah)"/><rect class="bar" x="177" y="290" width="6" height="22"/><rect class="hit" x="-10" y="288" width="190" height="28"/><text class="t" x="132" y="306" text-anchor="end">20 typed commands</text></g>
+<g class="door" data-d="1" data-own="1"><title>billing, pay, portal, portal-api</title><path class="ln" d="M140 389H173" marker-end="url(#ah)"/><rect class="bar" x="177" y="378" width="6" height="22"/><rect class="hit" x="-10" y="375" width="190" height="28"/><text class="t" x="132" y="393" text-anchor="end">4 web paths</text></g>
+<g class="door" data-d="2" data-own="2"><title>log producer</title><path class="ln" d="M140 476H173" marker-end="url(#ah)"/><rect class="bar" x="177" y="466" width="6" height="22"/><rect class="hit" x="-10" y="462" width="190" height="28"/><text class="t" x="132" y="480" text-anchor="end">1 timed job</text></g>
+<g class="door" data-d="3" data-own="3"><title>IAgreementSupply: Of</title><rect class="hit" x="374" y="364" width="96" height="24"/><text class="s" x="460" y="380" text-anchor="end">lookup</text></g>
+<g class="door" data-d="4" data-own="4"><title>IBillingAgreementEnds: Ended, ServedAgain</title><rect class="hit" x="374" y="392" width="96" height="24"/><text class="s" x="460" y="408" text-anchor="end">changes an entity</text></g>
+<g class="door" data-d="5" data-own="5"><title>IBillingAgreements: Hold</title><rect class="hit" x="374" y="420" width="96" height="24"/><text class="s" x="460" y="436" text-anchor="end">changes an entity</text></g>
+<g class="door" data-d="6" data-own="6"><title>ICatalog: During</title><rect class="hit" x="374" y="448" width="96" height="24"/><text class="s" x="460" y="464" text-anchor="end">relay</text></g>
+<g class="door" data-d="7" data-own="7"><title>IStandingAgreementIds: For</title><rect class="hit" x="374" y="476" width="96" height="24"/><text class="s" x="460" y="492" text-anchor="end">lookup</text></g>
+<g class="door" data-d="8" data-own="8"><title>IVisitSpend: Residential, Spent</title><rect class="hit" x="374" y="504" width="96" height="24"/><text class="s" x="460" y="520" text-anchor="end">lookup</text></g>
+<g class="door" data-d="9" data-own="9"><title>accrue, agreement, attest, backfill, bill, billing, bills, decide, decisions, ion, log, observe, produce, schedule, task, terms, visits</title><path class="ln" d="M1060 302H1027" marker-end="url(#ah)"/><rect class="bar" x="1017" y="290" width="6" height="22"/><rect class="hit" x="1020" y="288" width="190" height="28"/><text class="t" x="1068" y="306" text-anchor="start">17 typed commands</text></g>
+<g class="door" data-d="10" data-own="10"><title>GET , agreements, arrangements, customers, maintenance, tasks, technicians, visits</title><path class="ln" d="M1060 389H1027" marker-end="url(#ah)"/><rect class="bar" x="1017" y="378" width="6" height="22"/><rect class="hit" x="1020" y="375" width="190" height="28"/><text class="t" x="1068" y="393" text-anchor="start">8 web paths</text></g>
+<g class="door" data-d="11" data-own="11"><title>RoutingDrainer, billing told of ends, log producer, schedule requests, service body push, task observer</title><path class="ln" d="M1060 476H1027" marker-end="url(#ah)"/><rect class="bar" x="1017" y="466" width="6" height="22"/><rect class="hit" x="1020" y="462" width="190" height="28"/><text class="t" x="1068" y="480" text-anchor="start">6 timed jobs</text></g>
+<g class="door" data-d="12" data-own="12"><title>IBillsToIssue: Adopt, ForMonth, Restamp, Stamp, Uncovered</title><rect class="hit" x="730" y="252" width="96" height="24"/><text class="s" x="740" y="268" text-anchor="start">changes rows</text></g>
+<g class="door" data-d="13" data-own="13"><title>IHeldVisits: AnswerAll, ForMonth</title><rect class="hit" x="730" y="280" width="96" height="24"/><text class="s" x="740" y="296" text-anchor="start">changes rows</text></g>
+<g class="door" data-d="14" data-own="14"><title>IPlanTerms: ForAccount</title><rect class="hit" x="730" y="308" width="96" height="24"/><text class="s" x="740" y="324" text-anchor="start">lookup</text></g>
+<g class="door" data-d="15" data-own="15"><title>IWorkProduction: BringCurrent</title><rect class="hit" x="730" y="336" width="96" height="24"/><text class="s" x="740" y="352" text-anchor="start">changes rows</text></g>
+<rect class="bar" data-d="0 1 3 4 5 7 8" x="223" y="561" width="22" height="6"/>
+<path class="ln wr" data-d="0 1 3 4 5 7 8" d="M234 569C234 614 325 598 325 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="0 1 4 8" x="260" y="561" width="22" height="6"/>
+<path class="ln rd fo" data-d="0 1 4 8" d="M270 569C270 614 483 598 483 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="0" x="296" y="561" width="22" height="6"/>
+<path class="ln rd fo" data-d="0" d="M307 569C307 614 561 598 561 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="0" x="332" y="561" width="22" height="6"/>
+<path class="ln rd fo" data-d="0" d="M343 569C343 614 639 598 639 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="0" x="368" y="561" width="22" height="6"/>
+<path class="ln rd fo" data-d="0" d="M380 569C380 614 717 598 717 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="0 1 8" x="405" y="561" width="22" height="6"/>
+<path class="ln wr fo" data-d="0 1 8" d="M416 569C416 614 836 598 836 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="1" x="223" y="211" width="22" height="6"/>
+<path class="ln wr" data-d="1" d="M234 209L226 90" marker-end="url(#ah)"/><rect class="bar" data-d="1" x="219" y="109" width="18" height="6"/>
+<rect class="bar" data-d="0 1 4 6" x="260" y="211" width="22" height="6"/>
+<path class="ln wr" data-d="0 1 4 6" d="M270 209C270 188 325 196 325 171" marker-end="url(#ah)"/>
+<rect class="bar" data-d="0 1" x="296" y="211" width="22" height="6"/>
+<path class="ln wr" data-d="0 1" d="M307 209C307 188 483 196 483 171" marker-end="url(#ah)"/>
+<rect class="bar" data-d="0 1" x="332" y="211" width="22" height="6"/>
+<path class="ln wr" data-d="0 1" d="M343 209C343 188 561 196 561 171" marker-end="url(#ah)"/>
+<rect class="bar" data-d="0" x="368" y="211" width="22" height="6"/>
+<path class="ln wr" data-d="0" d="M380 209C380 188 639 196 639 171" marker-end="url(#ah)"/>
+<rect class="bar" data-d="0 6" x="405" y="211" width="22" height="6"/>
+<path class="ln rd" data-d="0 6" d="M416 209C416 188 717 196 717 171" marker-end="url(#ah)"/>
+<rect class="bar lo" data-d="" x="771" y="561" width="22" height="6"/>
+<path class="ln wr fo" data-d="" d="M782 569C782 614 325 598 325 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="9 10 11" x="802" y="561" width="22" height="6"/>
+<path class="ln rd fo" data-d="9 10 11" d="M813 569C813 614 483 598 483 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="10 15" x="833" y="561" width="22" height="6"/>
+<path class="ln rd fo" data-d="10 15" d="M844 569C844 614 561 598 561 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="10" x="864" y="561" width="22" height="6"/>
+<path class="ln rd fo" data-d="10" d="M875 569C875 614 639 598 639 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="10 12" x="895" y="561" width="22" height="6"/>
+<path class="ln rd fo" data-d="10 12" d="M906 569C906 614 717 598 717 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="9 10 11 12 13 14 15" x="926" y="561" width="22" height="6"/>
+<path class="ln wr" data-d="9 10 11 12 13 14 15" d="M937 569C937 614 836 598 836 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="9 10 11" x="957" y="561" width="22" height="6"/>
+<path class="ln wr" data-d="9 10 11" d="M968 569C968 614 914 598 914 642" marker-end="url(#ah)"/>
+<rect class="bar" data-d="9 11" x="782" y="211" width="22" height="6"/>
+<path class="ln wr" data-d="9 11" d="M793 209C793 188 483 196 483 171" marker-end="url(#ah)"/>
+<rect class="bar" data-d="9 11" x="837" y="211" width="22" height="6"/>
+<path class="ln wr" data-d="9 11" d="M848 209C848 188 561 196 561 171" marker-end="url(#ah)"/>
+<rect class="bar" data-d="9 10 11" x="891" y="211" width="22" height="6"/>
+<path class="ln wr" data-d="9 10 11" d="M902 209C902 188 639 196 639 171" marker-end="url(#ah)"/>
+<rect class="bar" data-d="9 11 12" x="946" y="211" width="22" height="6"/>
+<path class="ln wr" data-d="9 11 12" d="M957 209C957 188 717 196 717 171" marker-end="url(#ah)"/>
+<g class="chip" data-d="0 1 4 6"><rect x="303" y="144" width="44" height="24" rx="6"/><text class="t" x="325" y="160" text-anchor="middle">Qbo</text></g>
+<g class="chip" data-d="0 1 9 11"><rect x="442" y="144" width="81" height="24" rx="6"/><text class="t" x="483" y="160" text-anchor="middle">Accounts</text></g>
+<g class="chip" data-d="0 1 9 11"><rect x="532" y="144" width="59" height="24" rx="6"/><text class="t" x="561" y="160" text-anchor="middle">Comms</text></g>
+<g class="chip" data-d="0 9 10 11"><rect x="617" y="144" width="44" height="24" rx="6"/><text class="t" x="639" y="160" text-anchor="middle">Ion</text></g>
+<g class="chip" data-d="0 6 9 11 12"><rect x="669" y="144" width="96" height="24" rx="6"/><text class="t" x="717" y="160" text-anchor="middle">IonService</text></g>
+<g class="exit schema" data-d="0 1 3 4 5 7 8"><ellipse cx="325" cy="674" rx="24" ry="6"/><rect x="301" y="648" width="48" height="26" stroke="none"/><path d="M301 648V674M349 648V674" fill="none"/><ellipse cx="325" cy="648" rx="24" ry="6"/><text class="t" x="325" y="694" text-anchor="middle">revenue</text><text class="s" x="325" y="708" text-anchor="middle">Billing&#x27;s schema</text></g>
+<g class="exit schema" data-d="0 1 4 8 9 10 11"><ellipse cx="483" cy="674" rx="24" ry="6"/><rect x="459" y="648" width="48" height="26" stroke="none"/><path d="M459 648V674M507 648V674" fill="none"/><ellipse cx="483" cy="648" rx="24" ry="6"/><text class="t" x="483" y="724" text-anchor="middle">accounts</text><text class="s" x="483" y="738" text-anchor="middle">Accounts&#x27; schema</text></g>
+<g class="exit schema" data-d="0 10 15"><ellipse cx="561" cy="674" rx="24" ry="6"/><rect x="537" y="648" width="48" height="26" stroke="none"/><path d="M537 648V674M585 648V674" fill="none"/><ellipse cx="561" cy="648" rx="24" ry="6"/><text class="t" x="561" y="694" text-anchor="middle">ion</text><text class="s" x="561" y="708" text-anchor="middle">Ion&#x27;s schema</text></g>
+<g class="exit schema" data-d="0 10"><ellipse cx="639" cy="674" rx="24" ry="6"/><rect x="615" y="648" width="48" height="26" stroke="none"/><path d="M615 648V674M663 648V674" fill="none"/><ellipse cx="639" cy="648" rx="24" ry="6"/><text class="t" x="639" y="724" text-anchor="middle">maintenance</text><text class="s" x="639" y="738" text-anchor="middle">no owner in the facts</text></g>
+<g class="exit schema" data-d="0 10 12"><ellipse cx="717" cy="674" rx="24" ry="6"/><rect x="693" y="648" width="48" height="26" stroke="none"/><path d="M693 648V674M741 648V674" fill="none"/><ellipse cx="717" cy="648" rx="24" ry="6"/><text class="t" x="717" y="694" text-anchor="middle">public</text><text class="s" x="717" y="708" text-anchor="middle">no owner in the facts</text></g>
+<g class="exit schema" data-d="0 1 8 9 10 11 12 13 14 15"><ellipse cx="836" cy="674" rx="24" ry="6"/><rect x="812" y="648" width="48" height="26" stroke="none"/><path d="M812 648V674M860 648V674" fill="none"/><ellipse cx="836" cy="648" rx="24" ry="6"/><text class="t" x="836" y="724" text-anchor="middle">operations</text><text class="s" x="836" y="738" text-anchor="middle">Operations&#x27; schema</text></g>
+<g class="exit schema" data-d="9 10 11"><ellipse cx="914" cy="674" rx="24" ry="6"/><rect x="890" y="648" width="48" height="26" stroke="none"/><path d="M890 648V674M938 648V674" fill="none"/><ellipse cx="914" cy="648" rx="24" ry="6"/><text class="t" x="914" y="694" text-anchor="middle">routing</text><text class="s" x="914" y="708" text-anchor="middle">Operations&#x27; schema</text></g>
+</svg><p class="note">Point at a door (a way in on the outer edge, or a word beside a pipe) to see where it leads.
+Inside a module a thin line means: from that door the code can reach that exit. Dashed reads or asks, solid writes or tells.
+Coral is a schema another module owns. A hollow bar on the bottom edge: the module touches that data, and the facts do not say which door leads there. A tube is one port; the chevron points at the code being called.
+Above the outline are other programs, each drawn under the name the code gives its client; a line to one starts at the module that reaches it. Below is the database. The word beside a pipe says what answering it does: relay reaches no table, lookup only reads, changes an entity calls an entity and writes, changes rows writes with no entity.</p><script>
+const svg=document.querySelector('svg');
+document.querySelectorAll('.door').forEach(g=>{const d=g.dataset.own;
+g.addEventListener('mouseenter',()=>{svg.classList.add('pick');svg.querySelectorAll('[data-d]').forEach(e=>e.classList.toggle('on',e.dataset.d.split(' ').includes(d)))});
+g.addEventListener('mouseleave',()=>{svg.classList.remove('pick')})});
+</script></body></html>

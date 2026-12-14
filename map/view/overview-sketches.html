@@ -1,0 +1,89 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Overview: two sketches</title><style>
+:root{--bg:#fff;--fg:#1f1f1f;--mu:#6b6b6b;--bd:#c9c9c9;--mod:#f4f4f2;--ln:#8a8a8a;--co:#D85A30;
+--uc:#EEEDFE;--ucs:#534AB7;--uct:#3C3489;--rp:#E1F5EE;--rps:#0F6E56;--rpt:#085041;--ad:#EFEFEF;--ads:#5E5E5E;--adt:#444;
+--ru:#FBEAF0;--rus:#993556;--rut:#72243E;--en:#FAEEDA;--ens:#854F0B;--ent:#633806}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1b1a;--fg:#ececec;--mu:#a3a3a3;--bd:#555;--mod:#262624;--ln:#9a9a9a;--co:#F0997B;
+--uc:#3C3489;--ucs:#AFA9EC;--uct:#EEEDFE;--rp:#085041;--rps:#5DCAA5;--rpt:#E1F5EE;--ad:#444;--ads:#B3B3B3;--adt:#EFEFEF;
+--ru:#72243E;--rus:#ED93B1;--rut:#FBEAF0;--en:#633806;--ens:#EF9F27;--ent:#FAEEDA}}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+svg{max-width:1100px;display:block;margin:0 auto}text{fill:var(--fg);font-size:13px}.h{font-weight:500;font-size:14px}.s{fill:var(--mu);font-size:12px}
+.mod{fill:var(--mod);stroke:var(--bd);stroke-width:.5}.prog{fill:none;stroke:var(--mu);stroke-width:.8;stroke-dasharray:6 4}.bar{fill:var(--fg)}
+.ln{fill:none;stroke:var(--ln);stroke-width:1.3}.ln.rd{stroke-dasharray:5 4}.ln.un{stroke-dasharray:1 4}.ln.fo{stroke:var(--co)}
+.stop rect{stroke-width:.6}.stop text{font-size:11.5px}a{cursor:pointer}
+.uc rect{fill:var(--uc);stroke:var(--ucs)}.uc text{fill:var(--uct)}.rp rect{fill:var(--rp);stroke:var(--rps)}.rp text{fill:var(--rpt)}
+.ad rect,.ot rect{fill:var(--ad);stroke:var(--ads)}.ad text,.ot text{fill:var(--adt)}.ru rect{fill:var(--ru);stroke:var(--rus)}.ru text{fill:var(--rut)}
+.en rect{fill:var(--en);stroke:var(--ens)}.en text{fill:var(--ent)}
+.exit ellipse,.exit rect:not(.bar),.exit path{fill:var(--rp);stroke:var(--rps);stroke-width:.6}.exit.port rect:not(.bar),.exit.outside rect:not(.bar){fill:var(--mod);stroke:var(--ads)}
+.exit.fo ellipse,.exit.fo rect:not(.bar),.exit.fo path{stroke:var(--co)}.door{cursor:default}
+svg.pick [data-d]{opacity:.13}svg.pick [data-d].on{opacity:1}
+.ln.wr{stroke-linecap:round}.door{cursor:pointer}.dot circle{fill:var(--ucs)}.dot text{fill:#fff;font-size:11px;font-weight:500}
+h2{font-size:16px;font-weight:500;max-width:1100px;margin:22px auto 4px}svg.pick .ln[data-d].on{opacity:1}</style></head><body>
+<h2>Sketch 1: lines</h2><svg viewBox="0 0 860 420" width="100%" role="img"><title>Overview as lines</title><defs><marker id="aha" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<path class="ln wr" data-d="4 5" style="stroke-width:1.8" d="M690 124C750 124 750 196 699 196" marker-end="url(#aha)"><title>Accounts uses 1 door of Ion</title></path>
+<path class="ln wr" data-d="4 6" style="stroke-width:1.8" d="M690 138C770 138 770 271 699 271" marker-end="url(#aha)"><title>Accounts uses 1 door of IonService</title></path>
+<path class="ln wr" data-d="4 2" style="stroke-width:1.8" d="M560 130C420 130 420 318 289 318" marker-end="url(#aha)"><title>Accounts uses 1 door of Operations</title></path>
+<path class="ln wr" data-d="4 3" style="stroke-width:2.5" d="M690 116C750 116 750 55 699 55" marker-end="url(#aha)"><title>Accounts uses 2 doors of Qbo</title></path>
+<path class="ln wr" data-d="1 4" style="stroke-width:2.5" d="M280 214C420 214 420 124 551 124" marker-end="url(#aha)"><title>Billing uses 2 doors of Accounts</title></path>
+<path class="ln wr" data-d="1 7" style="stroke-width:1.8" d="M280 232C420 232 420 340 551 340" marker-end="url(#aha)"><title>Billing uses 1 door of Comms</title></path>
+<path class="ln wr" data-d="1 5" style="stroke-width:3.2" d="M280 220C420 220 420 199 551 199" marker-end="url(#aha)"><title>Billing uses 3 doors of Ion</title></path>
+<path class="ln wr" data-d="1 6" style="stroke-width:3.2" d="M280 226C420 226 420 268 551 268" marker-end="url(#aha)"><title>Billing uses 3 doors of IonService</title></path>
+<path class="ln wr" data-d="1 2" style="stroke-width:4.0" d="M150 220C79 220 79 330 141 330" marker-end="url(#aha)"><title>Billing uses 4 doors of Operations</title></path>
+<path class="ln wr" data-d="1 3" style="stroke-width:7.8" d="M280 208C420 208 420 58 551 58" marker-end="url(#aha)"><title>Billing uses 9 doors of Qbo</title></path>
+<path class="ln wr" data-d="5 4" style="stroke-width:1.8" d="M690 202C750 202 750 130 699 130" marker-end="url(#aha)"><title>Ion uses 1 door of Accounts</title></path>
+<path class="ln wr" data-d="0 4" style="stroke-width:3.2" d="M280 110C420 110 420 116 551 116" marker-end="url(#aha)"><title>Leads uses 3 doors of Accounts</title></path>
+<path class="ln wr" data-d="0 1" style="stroke-width:4.0" d="M150 106C79 106 79 213 141 213" marker-end="url(#aha)"><title>Leads uses 4 doors of Billing</title></path>
+<path class="ln wr" data-d="0 5" style="stroke-width:1.8" d="M280 117C420 117 420 192 551 192" marker-end="url(#aha)"><title>Leads uses 1 door of Ion</title></path>
+<path class="ln wr" data-d="0 2" style="stroke-width:4.8" d="M150 114C48 114 48 323 141 323" marker-end="url(#aha)"><title>Leads uses 5 doors of Operations</title></path>
+<path class="ln wr" data-d="0 3" style="stroke-width:2.5" d="M280 103C420 103 420 52 551 52" marker-end="url(#aha)"><title>Leads uses 2 doors of Qbo</title></path>
+<path class="ln wr" data-d="2 4" style="stroke-width:6.2" d="M280 324C420 324 420 138 551 138" marker-end="url(#aha)"><title>Operations uses 7 doors of Accounts</title></path>
+<path class="ln wr" data-d="2 1" style="stroke-width:5.5" d="M150 337C79 337 79 227 141 227" marker-end="url(#aha)"><title>Operations uses 6 doors of Billing</title></path>
+<path class="ln wr" data-d="2 7" style="stroke-width:1.8" d="M280 342C420 342 420 346 551 346" marker-end="url(#aha)"><title>Operations uses 1 door of Comms</title></path>
+<path class="ln wr" data-d="2 5" style="stroke-width:3.2" d="M280 330C420 330 420 206 551 206" marker-end="url(#aha)"><title>Operations uses 3 doors of Ion</title></path>
+<path class="ln wr" data-d="2 6" style="stroke-width:10.0" d="M280 336C420 336 420 274 551 274" marker-end="url(#aha)"><title>Operations uses 12 doors of IonService</title></path>
+<g class="door" data-d="0" data-own="0"><rect class="mod" x="150" y="90.0" width="130" height="40" rx="8"/><text class="h" x="215.0" y="115" text-anchor="middle">Leads</text></g>
+<g class="door" data-d="1" data-own="1"><rect class="mod" x="150" y="200.0" width="130" height="40" rx="8"/><text class="h" x="215.0" y="225" text-anchor="middle">Billing</text></g>
+<g class="door" data-d="2" data-own="2"><rect class="mod" x="150" y="310.0" width="130" height="40" rx="8"/><text class="h" x="215.0" y="335" text-anchor="middle">Operations</text></g>
+<g class="door" data-d="3" data-own="3"><rect class="mod" x="560" y="35.0" width="130" height="40" rx="8"/><text class="h" x="625.0" y="60" text-anchor="middle">Qbo</text></g>
+<g class="door" data-d="4" data-own="4"><rect class="mod" x="560" y="107.0" width="130" height="40" rx="8"/><text class="h" x="625.0" y="132" text-anchor="middle">Accounts</text></g>
+<g class="door" data-d="5" data-own="5"><rect class="mod" x="560" y="179.0" width="130" height="40" rx="8"/><text class="h" x="625.0" y="204" text-anchor="middle">Ion</text></g>
+<g class="door" data-d="6" data-own="6"><rect class="mod" x="560" y="251.0" width="130" height="40" rx="8"/><text class="h" x="625.0" y="276" text-anchor="middle">IonService</text></g>
+<g class="door" data-d="7" data-own="7"><rect class="mod" x="560" y="323.0" width="130" height="40" rx="8"/><text class="h" x="625.0" y="348" text-anchor="middle">Comms</text></g>
+<text class="s" x="40" y="400">A line runs from the module that calls to the module that answers. Thicker means more doors used.</text></svg><h2>Sketch 2: grid</h2><svg viewBox="0 0 860 440" width="100%" role="img"><title>Overview as a grid</title><defs><marker id="ahb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<text class="s" x="40" y="60">calls</text><text class="s" x="187" y="34">answers</text>
+<path class="ln" data-d="c0" d="M230 86V344"/><g class="door" data-d="c0" data-own="c0"><rect class="mod" x="191" y="46" width="78" height="38" rx="8"/><text class="h" x="230" y="70" text-anchor="middle">Billing</text></g>
+<path class="ln" data-d="c1" d="M316 86V344"/><g class="door" data-d="c1" data-own="c1"><rect class="mod" x="277" y="46" width="78" height="38" rx="8"/><text class="h" x="316" y="70" text-anchor="middle">Operations</text></g>
+<path class="ln" data-d="c2" d="M402 86V344"/><g class="door" data-d="c2" data-own="c2"><rect class="mod" x="363" y="46" width="78" height="38" rx="8"/><text class="h" x="402" y="70" text-anchor="middle">Accounts</text></g>
+<path class="ln" data-d="c3" d="M488 86V344"/><g class="door" data-d="c3" data-own="c3"><rect class="mod" x="449" y="46" width="78" height="38" rx="8"/><text class="h" x="488" y="70" text-anchor="middle">Ion</text></g>
+<path class="ln" data-d="c4" d="M574 86V344"/><g class="door" data-d="c4" data-own="c4"><rect class="mod" x="535" y="46" width="78" height="38" rx="8"/><text class="h" x="574" y="70" text-anchor="middle">IonService</text></g>
+<path class="ln" data-d="c5" d="M660 86V344"/><g class="door" data-d="c5" data-own="c5"><rect class="mod" x="621" y="46" width="78" height="38" rx="8"/><text class="h" x="660" y="70" text-anchor="middle">Qbo</text></g>
+<path class="ln" data-d="c6" d="M746 86V344"/><g class="door" data-d="c6" data-own="c6"><rect class="mod" x="707" y="46" width="78" height="38" rx="8"/><text class="h" x="746" y="70" text-anchor="middle">Comms</text></g>
+<path class="ln" data-d="r0" d="M172 120H762"/><g class="door" data-d="r0" data-own="r0"><rect class="mod" x="40" y="101" width="130" height="38" rx="8"/><text class="h" x="105" y="125" text-anchor="middle">Leads</text></g>
+<path class="ln" data-d="r1" d="M172 172H762"/><g class="door" data-d="r1" data-own="r1"><rect class="mod" x="40" y="153" width="130" height="38" rx="8"/><text class="h" x="105" y="177" text-anchor="middle">Billing</text></g>
+<path class="ln" data-d="r2" d="M172 224H762"/><g class="door" data-d="r2" data-own="r2"><rect class="mod" x="40" y="205" width="130" height="38" rx="8"/><text class="h" x="105" y="229" text-anchor="middle">Operations</text></g>
+<path class="ln" data-d="r3" d="M172 276H762"/><g class="door" data-d="r3" data-own="r3"><rect class="mod" x="40" y="257" width="130" height="38" rx="8"/><text class="h" x="105" y="281" text-anchor="middle">Accounts</text></g>
+<path class="ln" data-d="r4" d="M172 328H762"/><g class="door" data-d="r4" data-own="r4"><rect class="mod" x="40" y="309" width="130" height="38" rx="8"/><text class="h" x="105" y="333" text-anchor="middle">Ion</text></g>
+<g class="dot" data-d="r0 c0"><title>Leads uses 4 doors of Billing</title><circle cx="230" cy="120" r="10.2"/><text x="230" y="124" text-anchor="middle">4</text></g>
+<g class="dot" data-d="r0 c1"><title>Leads uses 5 doors of Operations</title><circle cx="316" cy="120" r="10.8"/><text x="316" y="124" text-anchor="middle">5</text></g>
+<g class="dot" data-d="r0 c2"><title>Leads uses 3 doors of Accounts</title><circle cx="402" cy="120" r="9.5"/><text x="402" y="124" text-anchor="middle">3</text></g>
+<g class="dot" data-d="r0 c3"><title>Leads uses 1 door of Ion</title><circle cx="488" cy="120" r="7.6"/><text x="488" y="124" text-anchor="middle">1</text></g>
+<g class="dot" data-d="r0 c5"><title>Leads uses 2 doors of Qbo</title><circle cx="660" cy="120" r="8.7"/><text x="660" y="124" text-anchor="middle">2</text></g>
+<g class="dot" data-d="r1 c1"><title>Billing uses 4 doors of Operations</title><circle cx="316" cy="172" r="10.2"/><text x="316" y="176" text-anchor="middle">4</text></g>
+<g class="dot" data-d="r1 c2"><title>Billing uses 2 doors of Accounts</title><circle cx="402" cy="172" r="8.7"/><text x="402" y="176" text-anchor="middle">2</text></g>
+<g class="dot" data-d="r1 c3"><title>Billing uses 3 doors of Ion</title><circle cx="488" cy="172" r="9.5"/><text x="488" y="176" text-anchor="middle">3</text></g>
+<g class="dot" data-d="r1 c4"><title>Billing uses 3 doors of IonService</title><circle cx="574" cy="172" r="9.5"/><text x="574" y="176" text-anchor="middle">3</text></g>
+<g class="dot" data-d="r1 c5"><title>Billing uses 9 doors of Qbo</title><circle cx="660" cy="172" r="12.8"/><text x="660" y="176" text-anchor="middle">9</text></g>
+<g class="dot" data-d="r1 c6"><title>Billing uses 1 door of Comms</title><circle cx="746" cy="172" r="7.6"/><text x="746" y="176" text-anchor="middle">1</text></g>
+<g class="dot" data-d="r2 c0"><title>Operations uses 6 doors of Billing</title><circle cx="230" cy="224" r="11.4"/><text x="230" y="228" text-anchor="middle">6</text></g>
+<g class="dot" data-d="r2 c2"><title>Operations uses 7 doors of Accounts</title><circle cx="402" cy="224" r="11.9"/><text x="402" y="228" text-anchor="middle">7</text></g>
+<g class="dot" data-d="r2 c3"><title>Operations uses 3 doors of Ion</title><circle cx="488" cy="224" r="9.5"/><text x="488" y="228" text-anchor="middle">3</text></g>
+<g class="dot" data-d="r2 c4"><title>Operations uses 12 doors of IonService</title><circle cx="574" cy="224" r="14.0"/><text x="574" y="228" text-anchor="middle">12</text></g>
+<g class="dot" data-d="r2 c6"><title>Operations uses 1 door of Comms</title><circle cx="746" cy="224" r="7.6"/><text x="746" y="228" text-anchor="middle">1</text></g>
+<g class="dot" data-d="r3 c1"><title>Accounts uses 1 door of Operations</title><circle cx="316" cy="276" r="7.6"/><text x="316" y="280" text-anchor="middle">1</text></g>
+<g class="dot" data-d="r3 c3"><title>Accounts uses 1 door of Ion</title><circle cx="488" cy="276" r="7.6"/><text x="488" y="280" text-anchor="middle">1</text></g>
+<g class="dot" data-d="r3 c4"><title>Accounts uses 1 door of IonService</title><circle cx="574" cy="276" r="7.6"/><text x="574" y="280" text-anchor="middle">1</text></g>
+<g class="dot" data-d="r3 c5"><title>Accounts uses 2 doors of Qbo</title><circle cx="660" cy="276" r="8.7"/><text x="660" y="280" text-anchor="middle">2</text></g>
+<g class="dot" data-d="r4 c2"><title>Ion uses 1 door of Accounts</title><circle cx="402" cy="328" r="7.6"/><text x="402" y="332" text-anchor="middle">1</text></g>
+<text class="s" x="40" y="390">A dot: the module on its row calls the module on its column. The number is how many doors it uses.</text></svg>
+<script>document.querySelectorAll('svg').forEach(svg=>{svg.querySelectorAll('.door').forEach(g=>{const d=g.dataset.own;
+g.addEventListener('mouseenter',()=>{svg.classList.add('pick');svg.querySelectorAll('[data-d]').forEach(e=>e.classList.toggle('on',e.dataset.d.split(' ').includes(d)))});
+g.addEventListener('mouseleave',()=>svg.classList.remove('pick'))})});</script></body></html>

@@ -1,0 +1,432 @@
+# Tests of the code map (map/model, built from commit 322a7c5, 2026-11-15) against
+# truth established by hand from src/ at that same commit.
+# IMPORTANT: GitHub main is 4cf614d (2026-12-07), 990 commits ahead of 322a7c5. The PR #232-#235
+# questions are therefore asked of the code as it was at 322a7c5; on that commit Accounts has no
+# Domain layer (no ServiceAddress aggregate), Leads' Lead is 151 lines and OnboardingFlow does not exist.
+# Owner of a relation's source element (used throughout):
+#   case when e.level in ('member','entry') then e.id else coalesce(e.in_member, e.parent) end
+questions:
+
+- id: Q01
+  question: Which code writes operations.billable_items, and from which module?
+  source: mapping session 2026-12-09
+  normalize: [strip_prefix, member_short]
+  sql: |
+    with cols as (select id from elements where level='column' and parent='tbl:operations.billable_items'),
+    props as (select src prop from relations where type='maps-to' and dst in (select id from cols)),
+    hits as (
+      select src from relations where type='writes' and dst in (select prop from props)
+      union select src from relations where (type in ('inserts','updates','deletes') and dst='tbl:operations.billable_items')
+         or (type='writes-column' and dst in (select id from cols))),
+    own as (select distinct case when e.level in ('member','entry') then e.id else coalesce(e.in_member, e.parent) end m
+            from hits h join elements e on e.id=h.src)
+    select (select in_module from elements x where x.id=own.m) module, m from own
+  sql_attempts: 1
+  truth:
+    - {item: "Operations|AccrualStore.Write", evidence: "src/Operations/Infrastructure/Persistence/AccrualStore.cs:424 delete, :434 insert ... on conflict do update"}
+    - {item: "Operations|AccrualStore.Stamp", evidence: "AccrualStore.cs:739 update operations.billable_items set bill_id"}
+    - {item: "Operations|AccrualStore.Restamp", evidence: "AccrualStore.cs:775 delete, :777 update set bill_id"}
+    - {item: "Operations|AccrualStore.Adopt", evidence: "AccrualStore.cs:825 delete, :827 update set key"}
+    - {item: "Billing|BillRepository.Save", evidence: "src/Billing/Infrastructure/Persistence/BillRepository.cs:214 Remove, :222-225 modify, :228 Add BillableItemRow (RevenueDbContext.cs:492 maps it to operations.billable_items)"}
+    - {item: "Billing|AgreementCorrections.AppendUnit", evidence: "src/Billing/Infrastructure/AgreementCorrections.cs:121-128 new BillableItemRow, db.BillableItems.Add"}
+    - {item: "Billing|WorkUnitBackfill.Translate", evidence: "src/Billing/Infrastructure/WorkUnitBackfill.cs:73 and :116 delete from operations.billable_items"}
+  map_answer: [AccrualStore.Write, AccrualStore.Restamp, AccrualStore.Adopt, BillRepository.Save, BillRepository.#ctor, AgreementCorrections.AppendUnit, AgreementCorrections.#ctor, WorkUnitBackfill.Translate]
+  verdict: both
+  differences:
+    - "MISS AccrualStore.Stamp: its only statement is a plain UPDATE literal; no sql statement element exists for AccrualStore.cs:739."
+    - "PARTIAL Restamp/Adopt: found only through their DELETEs; their UPDATEs (:777, :827) are absent too."
+    - "EXTRA BillRepository.#ctor and AgreementCorrections.#ctor: both are primary-constructor classes; the #ctor element spans the whole class (BillRepository #ctor = lines 11-273) and inherits every write in the class body."
+  notes: Module roll-up (Operations and Billing) is right. The answer at member level is wrong in both directions.
+
+- id: Q02
+  question: Which entry points can change operations.billable_items (static reachability)?
+  source: mapping session 2026-12-09
+  normalize: [strip_prefix]
+  sql: |
+    with recursive
+    cols as (select id from elements where level='column' and parent='tbl:operations.billable_items'),
+    props as (select src prop from relations where type='maps-to' and dst in (select id from cols)),
+    hits as (
+      select src from relations where type='writes' and dst in (select prop from props)
+      union select src from relations where (type in ('inserts','updates','deletes') and dst='tbl:operations.billable_items')
+         or (type='writes-column' and dst in (select id from cols))),
+    writers as (select distinct case when e.level in ('member','entry') then e.id else coalesce(e.in_member, e.parent) end m
+                from hits h join elements e on e.id=h.src),
+    up(m, depth) as (
+      select m, 0 from writers
+      union
+      select c.src, up.depth+1 from relations c join up on c.dst=up.m where c.type='calls' and up.depth < 25)
+    select distinct m from up where m like 'ent:%'
+  sql_attempts: 1
+  truth:
+    - {item: "cli:produce-logs", evidence: "src/Host/Program.cs:757 AccrueVisit.Sweep -> ObserveLog -> ProduceLogs.Run -> TranslateLog -> RecordVisit.Run (Operations/Application/RecordVisit.cs:112) -> IAccrualStore.Write"}
+    - {item: "cli:accrue", evidence: "Program.cs:797 AccrueVisit.Run(commit) -> ProduceLogs.Run"}
+    - {item: "cli:accrue-dryrun", evidence: "Program.cs:1172 AccrueVisit.DryRun -> IProduceLogs.Run(commit:false) (Host/AccrueVisit.cs:65); reachable, writes nothing at run time"}
+    - {item: "cli:log-correct", evidence: "Program.cs:833 CorrectLog.Run -> accrue.Run(commit: true) (Operations/Application/CorrectLog.cs:131)"}
+    - {item: "cli:visits-replay", evidence: "Program.cs:1134 TranslateLog.Run -> RecordVisit.Run -> IAccrualStore.Write"}
+    - {item: "cli:issue", evidence: "Program.cs:962 IssueBills.Run -> bills.Save (IssueBills.cs:94) and IBillsToIssue.Stamp -> IAccrualStore.Stamp (Host/BillsToIssue.cs:22)"}
+    - {item: "cli:invoice-revise", evidence: "Program.cs:1011 ReviseBills -> core.Adopt / core.Restamp (ReviseBills.cs:94,124)"}
+    - {item: "cli:close-month", evidence: "Program.cs:1232 ClosePeriod.Run -> bills.Save (ClosePeriod.cs:103)"}
+    - {item: "cli:revenue-attest", evidence: "Program.cs:1315 AttestMonth -> bills.Save (AttestMonth.cs:196), IWorkProduction.TranslateFor -> WorkUnitBackfill.Translate"}
+    - {item: "cli:revenue-issue", evidence: "Program.cs:1939 IssueInvoice -> bills.Save (IssueInvoice.cs:124)"}
+    - {item: "cli:revenue-accept-uninvoiceable", evidence: "Program.cs:2017 AcceptUninvoiceable -> bills.Save (AcceptUninvoiceable.cs:78)"}
+    - {item: "cli:revenue-reopen", evidence: "Program.cs:2035 ReopenIncomplete -> bills.Save (ReopenIncomplete.cs:54)"}
+    - {item: "cli:bill-discount", evidence: "Program.cs:2069 DiscountBill -> bills.Save (DiscountBill.cs:29)"}
+    - {item: "cli:bill-discount-remove", evidence: "Program.cs:2051 DiscountBill -> bills.Save (DiscountBill.cs:44)"}
+    - {item: "cli:bill-memo", evidence: "Program.cs:2089 NoteBill -> bills.Save (NoteBill.cs:28)"}
+    - {item: "cli:bill-issue", evidence: "Program.cs:1767 IBillRepository.Save (Program.cs:1780)"}
+    - {item: "http:POST {group}/visits", evidence: "src/Operations/Presentation/ArrangementEndpoints.cs:77 RecordVisit -> IAccrualStore.Write"}
+    - {item: "http:POST {group}/billing/agreements/{id:guid}/corrections", evidence: "src/Billing/Presentation/CorrectionEndpoints.cs:37 IAgreementCorrections.AppendUnit"}
+    - {item: "background:log producer", evidence: "Program.cs:129-134 AddSweeper(\"log producer\", every 30 min, AccrueVisit.Sweep) -> the same path as produce-logs"}
+  map_answer: all of the truth except cli:log-correct and background:log producer
+  verdict: misses
+  differences:
+    - "MISS cli:log-correct: the verb is not an entry in the map at all. The CLI extractor drops every `if (args is [...] && condition)` block: 14 verbs are missing (log-correct, accounts-correct-address, agreement-replay, agreement-preview, agreement-rebuild, agreement-start, card-deactivate, card-reactivate, ion-get, ion-log-day, ion-log-gaps, ion-log-photos, revenue-refresh-cards, accounts-decisions)."
+    - "MISS background:log producer: the only background entries are classes (ent:background:Sweeper -> Hosting.Sweeper.ExecuteAsync). Sweeps registered with AddSweeper(name, schedule, lambda) are not entries and the lambda's calls are not linked, so the production writer of billable_items (every 30 minutes) is invisible."
+  notes: "The map got cli:issue right (via IssueBills.One -> BillRepository.Save) even though it misses AccrualStore.Stamp. Static reachability includes accrue-dryrun, which writes nothing at run time; that is not a map error. Note also that close-month, revenue-issue and revenue-draft for months >= 2026-09 are refused by the earlier block at Program.cs:782 (an `&&` block the map does not see)."
+
+- id: Q03
+  question: What does the close-month command write, and which outside systems does it call?
+  source: mapping session 2026-12-09
+  normalize: [raw]
+  sql: |
+    with recursive down(m, depth) as (
+      select 'ent:cli:close-month', 0
+      union
+      select c.dst, down.depth+1 from relations c join down on c.src=down.m where c.type='calls' and down.depth < 30),
+    srcs as (select m id from down union select e.id from elements e where e.in_member in (select m from down) or e.parent in (select m from down)),
+    tp as (select p.src prop, t.parent tbl from relations p join elements t on t.id=p.dst where p.type='maps-to' and t.level='column'),
+    w as (select tp.tbl from relations r join tp on tp.prop=r.dst where r.type='writes' and r.src in (select id from srcs)
+          union select case when r.type='writes-column' then (select parent from elements c where c.id=r.dst) else r.dst end
+                from relations r where r.type in ('inserts','updates','deletes','writes-column') and r.src in (select id from srcs)),
+    x as (select r.dst ext from relations r where r.type='calls-external' and r.src in (select id from srcs))
+    select distinct 'write:' || replace(tbl,'tbl:','') from w
+    union select distinct 'external:' || replace(ext,'ext:','') from x
+  sql_attempts: 1
+  truth:
+    - {item: "write:revenue.bills", evidence: "ClosePeriod.cs:103 bills.Save -> BillRepository.Save (BillRepository.cs:155-180 BillRow modify/add)"}
+    - {item: "write:revenue.bill_discounts", evidence: "BillRepository.cs:185-201"}
+    - {item: "write:operations.billable_items", evidence: "BillRepository.cs:214-238"}
+    - {item: "write:revenue.billable_item_units", evidence: "BillRepository.cs:213, 245-249"}
+    - {item: "write:operations.visit_flags", evidence: "ClosePeriod.cs:75 visits.AnswerAll -> Host/HeldVisits.cs:46 IVisitRepository.Save -> VisitRepository.cs:357 WriteFlags (:373-400)"}
+  map_answer: [write:operations.billable_items, write:operations.visit_flags, write:revenue.bill_discounts, write:revenue.billable_item_units, write:revenue.bills]
+  verdict: match
+  differences: []
+  notes: "No outside system is reached (truth and map agree). The forward call closure is 68 members. Reads (ion.logs, ion.log_days via CaptureCompleteness) were checked by hand but not asserted here."
+
+- id: Q04
+  question: Is the Visit entity encapsulated? (a) what outside Visit writes its properties/fields; (b) what writes its table operations.visits
+  source: mapping session 2026-12-09; daily 2026-10-19 (Visit translation slice)
+  normalize: [raw, member_short]
+  sql: |
+    with dom as (
+      select distinct case when s.level in ('member','entry') then s.id else coalesce(s.in_member, s.parent) end m
+      from relations r join elements d on d.id=r.dst join elements s on s.id=r.src
+      where r.type='writes' and d.in_type='type:T:Operations.Domain.Work.Visit'
+        and coalesce(s.in_type, s.id) <> 'type:T:Operations.Domain.Work.Visit'),
+    cols as (select id from elements where level='column' and parent='tbl:operations.visits'),
+    props as (select src prop from relations where type='maps-to' and dst in (select id from cols)),
+    hits as (
+      select src from relations where type='writes' and dst in (select prop from props)
+      union select src from relations where (type in ('inserts','updates','deletes') and dst='tbl:operations.visits')
+         or (type='writes-column' and dst in (select id from cols))),
+    tab as (select distinct case when e.level in ('member','entry') then e.id else coalesce(e.in_member, e.parent) end m
+            from hits h join elements e on e.id=h.src)
+    select 'domain', m from dom union select 'table', m from tab
+  sql_attempts: 1
+  truth:
+    - {item: "table|VisitRepository.Save", evidence: "src/Operations/Infrastructure/Persistence/VisitRepository.cs:190 (new VisitRow :211, SaveChanges)"}
+    - {item: "table|AccrualStore.Write", evidence: "src/Operations/Infrastructure/Persistence/AccrualStore.cs:263 insert into operations.visits ... on conflict do update"}
+    - {item: "table|ProduceWork.MarkProduced", evidence: "src/Operations/Infrastructure/Persistence/ProduceWork.cs:41-56 ExecuteSqlRawAsync(update operations.visits set checked_at, updated_at, status)"}
+  map_answer: [table|VisitRepository.Save, table|VisitRepository.#ctor, table|AccrualStore.Write, table|AccrualStore.Read, table|AccrualStore.#ctor]
+  verdict: both
+  differences:
+    - "(a) domain part matches: nothing outside Visit writes its state (all setters private; Visit.cs:78-110)."
+    - "MISS ProduceWork.MarkProduced: a raw UPDATE that sets visits.status outside the aggregate. This is the one real encapsulation leak, and the map does not show it (plain UPDATE literals are never extracted)."
+    - "EXTRA AccrualStore.Read: it builds `new VisitRow {...}` from a DbDataReader (AccrualStore.cs:146-152) to read; an object initializer on a Row type is counted as a write to the table."
+    - "EXTRA VisitRepository.#ctor, AccrualStore.#ctor: primary-constructor #ctor spans the class body."
+  notes: "Someone asking 'does anything bypass the Visit aggregate to change visit state?' gets the wrong answer from the map: it shows a reader as a writer and hides the raw status update."
+
+- id: Q05
+  question: Where does Dosing's logic live, domain or application? (if/switch decisions per layer)
+  source: mapping session 2026-12-09
+  normalize: [raw, raw]
+  sql: |
+    select case when s.in_layer is not null then replace(s.in_layer, 'lay:Dosing/', '')
+                when split_part(s.file, '/', 4) = '' then 'ModuleRoot' else split_part(s.file, '/', 3) end layer,
+           count(*)::varchar n
+    from elements s
+    where s.level='statement' and s.kind='decision' and s.subkind in ('if','switch') and s.file like 'src/Dosing/%'
+    group by 1
+  sql_attempts: 2
+  truth:
+    - {item: "Application|82", evidence: "grep of `if (` and `switch` in src/Dosing/Application/*.cs (comments stripped): 77 if + 5 switch"}
+    - {item: "Domain|31", evidence: "src/Dosing/Domain/**: 28 if + 3 switch, e.g. Domain/Water/Sample.cs:12, :60, :63 (not in map)"}
+    - {item: "Infrastructure|1", evidence: "src/Dosing/Infrastructure (excluding Migrations): 1 if"}
+    - {item: "Presentation|20", evidence: "src/Dosing/Presentation/DosingEndpoints.cs: 17 if + 3 switch, e.g. :25, :35, :41, :72 inside route lambdas"}
+  map_answer: [Application|44, Domain|18, Presentation|3]
+  verdict: misses
+  differences:
+    - "The map holds about half the decisions: an if/switch is recorded only when its condition reads a property or field of a Domain or Row type (mapper.logic/Census.cs, `Reads(...) is { Length: > 0 }`). Conditions on parameters and locals vanish: Reading's guard (Sample.cs:12), SaturationIndex.TemperatureFactorFor (:60, :63), Visit's constructor guard (Visit.cs:68)."
+    - "Presentation is nearly empty: statements inside route lambdas have parent = the entry and no in_layer/in_module (129 such statements system-wide); the first attempt grouped by in_layer and lost them; the second derives the layer from the file path."
+    - "Infrastructure's one if is missing."
+  notes: "Qualitative answer (Application holds roughly twice Domain's decisions) survives; the numbers do not."
+
+- id: Q06
+  question: On main, what code currently changes a service address's tenancy (accounts.address_tenancies)?
+  source: "PR #232/#233/#234 'still write tenancies themselves' lists"
+  normalize: [member_short]
+  sql: |
+    with cols as (select id from elements where level='column' and parent='tbl:accounts.address_tenancies'),
+    props as (select src prop from relations where type='maps-to' and dst in (select id from cols)),
+    hits as (
+      select src from relations where type='writes' and dst in (select prop from props)
+      union select src from relations where (type in ('inserts','updates','deletes') and dst='tbl:accounts.address_tenancies')
+         or (type='writes-column' and dst in (select id from cols)))
+    select distinct case when e.level in ('member','entry') then e.id else coalesce(e.in_member, e.parent) end m
+    from hits h join elements e on e.id=h.src
+  sql_attempts: 1
+  truth:
+    - {item: "AccountsService.Merge", evidence: "src/Accounts/Infrastructure/AccountsService.cs:150-158 tenancy.AccountId / EndedAt"}
+    - {item: "AccountsService.Assign", evidence: "AccountsService.cs:278 db.Tenancies.Add"}
+    - {item: "AccountsService.Release", evidence: "AccountsService.cs:297-298 EndedAt/EndedBy"}
+    - {item: "AccountsService.Transfer", evidence: "AccountsService.cs:328 EndedAt, :330 Add"}
+    - {item: "AccountsService.CorrectServiceAddress", evidence: "AccountsService.cs:370 EndedAt, :374 Add"}
+    - {item: "AccountsService.Deactivate", evidence: "AccountsService.cs:398-399 EndedAt/EndedBy"}
+    - {item: "AccountsLinking.SeedAddresses", evidence: "src/Accounts/Infrastructure/Linking.cs:220 db.Tenancies.Add (the import)"}
+  map_answer: [all 7 truth members, AccountsService.#ctor, AccountsLinking.#ctor]
+  verdict: extras
+  differences:
+    - "EXTRA AccountsService.#ctor and AccountsLinking.#ctor (primary-constructor span)."
+  notes: "On 322a7c5 there is no ServiceAddress aggregate and no transfer/take actions; every write is in Infrastructure. The PR lists (IAccounts.Assign, CorrectServiceAddress, Merge, Deactivate, the import, the opening door) describe branches 990 commits later; the map cannot answer for them."
+
+- id: Q07
+  question: Which entry points can change a tenancy (accounts.address_tenancies)?
+  source: "PR #232/#233/#234"
+  normalize: [strip_prefix]
+  sql: |
+    with recursive
+    cols as (select id from elements where level='column' and parent='tbl:accounts.address_tenancies'),
+    props as (select src prop from relations where type='maps-to' and dst in (select id from cols)),
+    hits as (
+      select src from relations where type='writes' and dst in (select prop from props)
+      union select src from relations where (type in ('inserts','updates','deletes') and dst='tbl:accounts.address_tenancies')
+         or (type='writes-column' and dst in (select id from cols))),
+    writers as (select distinct case when e.level in ('member','entry') then e.id else coalesce(e.in_member, e.parent) end m
+                from hits h join elements e on e.id=h.src),
+    up(m, depth) as (
+      select m, 0 from writers
+      union
+      select c.src, up.depth+1 from relations c join up on c.dst=up.m where c.type='calls' and up.depth < 25)
+    select distinct m from up where m like 'ent:%'
+  sql_attempts: 1
+  truth:
+    - {item: "cli:accounts-address-seed", evidence: "src/Host/Program.cs:433 -> IAccountsLinking.SeedAddresses"}
+    - {item: "cli:accounts-populate-addresses", evidence: "Program.cs:447 -> AddressPopulation.FromIon -> accounts.Assign (Population.cs:62)"}
+    - {item: "cli:accounts-correct-address", evidence: "Program.cs:1446-1453 -> CorrectServiceAddress"}
+    - {item: "cli:accounts-deactivate", evidence: "Program.cs:1460 -> Deactivate"}
+    - {item: "cli:accounts-release", evidence: "Program.cs:1484 -> Release"}
+    - {item: "cli:accounts-merge", evidence: "Program.cs:1495 -> Merge"}
+    - {item: "cli:accounts-decide", evidence: "Program.cs:1407 -> AccountsDecisions.Accept -> CorrectServiceAddress/Transfer/Assign (Decisions.cs:279, 305, 308)"}
+    - {item: "cli:accounts-sweep", evidence: "Program.cs:1376, :1382 Adjudicate -> Transfer/Assign (Decisions.cs:464, 466)"}
+    - {item: "http:POST {group}/accounts/decisions/{id:guid}/accept", evidence: "src/Accounts/Presentation/DecisionEndpoints.cs:34-37"}
+    - {item: "http:POST {group}/accounts/decisions/adjudicate", evidence: "DecisionEndpoints.cs:53-54"}
+    - {item: "background:accounts sweep", evidence: "src/Accounts/AccountsModule.cs:50-56 AddSweeper(\"accounts sweep\", hourly) -> Adjudicate"}
+  map_answer: all of the truth except cli:accounts-correct-address and background:accounts sweep
+  verdict: misses
+  differences:
+    - "MISS cli:accounts-correct-address: `if (args is [...] && addressParts.Length > 0)` is not extracted as an entry (same cause as Q02)."
+    - "MISS background:accounts sweep: hourly AddSweeper lambda; the one unattended path that moves tenancies is not an entry."
+  notes: ""
+
+- id: Q08
+  question: How big is the Lead aggregate and what is it made of?
+  source: "PR #235 / docs/memory/MEMORY.md on claude/module-map-skill (2026-12-09: 'the Lead is one class of 2,659 lines', 'stages 2 to 5 share one record of 26 fields')"
+  normalize: [raw, raw]
+  sql: |
+    select 'lines', lines::varchar from elements where id='type:T:Leads.Domain.Lead'
+    union all
+    select memberKind, count(*)::varchar from elements where level='member' and in_type='type:T:Leads.Domain.Lead' group by 1
+    union all
+    select 'details-properties', count(*)::varchar from elements
+     where level='member' and memberKind='property' and in_type='type:T:Leads.Domain.MaintenanceDetails'
+  sql_attempts: 1
+  truth:
+    - {item: "lines|151", evidence: "src/Leads/Domain/Lead.cs:57-207"}
+    - {item: "field|1", evidence: "Lead.cs:60 DraftLapsesAfter"}
+    - {item: "property|12", evidence: "Lead.cs:62-72 (11) + :94 Maintenance"}
+    - {item: "constructor|1", evidence: "Lead.cs:74"}
+    - {item: "method|8", evidence: "Open :77, StandingAt :98, TakesAddress :108, SetAddress :111, SetContact :124, SetRequest :152, Close :188, Refusal :200"}
+    - {item: "details-properties|9", evidence: "src/Leads/Domain/LeadDetails.cs:82-98 MaintenanceDetails (Kind, Contact, PropertyType, MarketingConsent, Request, Quote, CallbackReason, QuoteSentAt, OfficeToldAt)"}
+  map_answer: [lines|151, field|1, property|12, constructor|1, method|8, details-properties|9]
+  verdict: match
+  differences: []
+  notes: "Exact on 322a7c5. The PR #235 figures (2,659 lines, 26 fields) are from a branch 990+ commits later; the map is stale relative to the question as asked on 2026-12-09."
+
+- id: Q09
+  question: Do Leads' decisions sit in the domain or outside it? (if/switch decisions per layer)
+  source: "PR #235 / MEMORY.md 2026-12-09 ('decisions sit outside the Lead')"
+  normalize: [raw, raw]
+  sql: |
+    select case when s.in_layer is not null then replace(s.in_layer, 'lay:Leads/', '')
+                when split_part(s.file, '/', 4) = '' then 'ModuleRoot' else split_part(s.file, '/', 3) end layer,
+           count(*)::varchar n
+    from elements s
+    where s.level='statement' and s.kind='decision' and s.subkind in ('if','switch') and s.file like 'src/Leads/%'
+    group by 1
+  sql_attempts: 1
+  truth:
+    - {item: "Presentation|30", evidence: "src/Leads/Presentation/LeadsApi.cs 26, LeadsWire.cs 3, LeadsApiAuth.cs 1"}
+    - {item: "Application|23", evidence: "OpenLead.cs 6, SuggestAddresses.cs 4, SetAddress.cs 4, RequestQuote.cs 4, SetContact.cs 2, ReadLead.cs 2, Answers.cs 1"}
+    - {item: "Domain|20", evidence: "Lead.cs 9, ServiceArea.cs 6, Qualify.cs 3, QuotePrice.cs 1, LeadDetails.cs 1"}
+    - {item: "Infrastructure|20", evidence: "LeadNotices.cs 17, Persistence/LeadDetailsJson.cs 3"}
+    - {item: "ModuleRoot|1", evidence: "src/Leads/LeadsModule.cs"}
+  map_answer: [Domain|10, Infrastructure|10, Application|6]
+  verdict: misses
+  differences:
+    - "The map shows 26 of 94 decisions and gets the ranking wrong: it puts Domain first (tied with Infrastructure) and Presentation at zero, when Presentation holds the most (30) and 74 of 94 sit outside Domain."
+    - "Same two causes as Q05: decisions on parameters/locals are dropped, and route-lambda statements (LeadsApi.cs) have no module/layer."
+  notes: "This is exactly the PR #235 question. A reader of the map would conclude the opposite of the truth."
+
+- id: Q10
+  question: Which Operations code outside Presentation/IonAcl reads the ion schema (the ION ACL's named debt)?
+  source: "daily 2026-10-14 and 2026-10-15; scripts/check-context-boundaries.sh:27-46"
+  normalize: [raw]
+  sql: |
+    select distinct e.file
+    from relations r join elements e on e.id=r.src
+    where r.type in ('reads-table','inserts','updates','deletes') and r.dst like 'tbl:ion.%'
+      and e.in_module='mod:Operations' and e.file not like 'src/Operations/Presentation/IonAcl/%'
+  sql_attempts: 2
+  truth:
+    - {item: "src/Operations/Infrastructure/IonRead/ObservedBodies.cs", evidence: "ObservedBodies.cs:14 from ion.logs"}
+    - {item: "src/Operations/Infrastructure/Persistence/AccrualStore.cs", evidence: "AccrualStore.cs:501, 512, 608, 619, 632, 658 (ion.transactions, ion.logs, ion.items, ion.tasks, ion.service_types)"}
+    - {item: "src/Operations/Infrastructure/Persistence/ProduceWork.cs", evidence: "ProduceWork.cs:24 (Behind) and :53 (MarkProduced, inside an UPDATE)"}
+    - {item: "src/Operations/Presentation/RoutingReadEndpoints.cs", evidence: "RoutingReadEndpoints.cs:64-86 select ... from ion.customers inside the GET /customers route lambda"}
+  map_answer: [ObservedBodies.cs, AccrualStore.cs, ProduceWork.cs]
+  verdict: misses
+  differences:
+    - "MISS RoutingReadEndpoints.cs: the statement exists with reads-table ion.customers, but it sits in a route lambda so in_module is null and a module filter drops it. Filtering by file path instead of in_module recovers it."
+    - "MISS (member level) ProduceWork.MarkProduced's read of ion.logs: the whole UPDATE statement is missing."
+  notes: "First attempt failed on a reserved word used as an alias (`tables`)."
+
+- id: Q11
+  question: Which outside systems can PATCH /arrangements/{id} (the arrangement door) reach?
+  source: daily 2026-10-19 (Arrangement and Visit doors)
+  normalize: [strip_prefix]
+  sql: |
+    with recursive down(m, depth) as (
+      select 'ent:http:PATCH {group}/arrangements/{id:guid}', 0
+      union
+      select c.dst, down.depth+1 from relations c join down on c.src=down.m where c.type='calls' and down.depth < 30)
+    select distinct r.dst from relations r join elements e on e.id=r.src
+    where r.type='calls-external' and (e.id in (select m from down) or e.in_member in (select m from down))
+  sql_attempts: 1
+  truth:
+    - {item: "IonSession", evidence: "MoveArrangementStart.cs:51 ion.MoveStart -> Ion/Adapters/Arrangements.cs:15,20 IIonTasks.Read/Amend -> Ion/Tasks/IonTasks.cs:11 (IonSession)"}
+    - {item: "IonServiceClient", evidence: "Ion/Adapters/Arrangements.cs MoveStart -> observed.One (IObservedTasks) -> Operations/Presentation/IonAcl/TaskReader.cs:54 ionservice.GetTask"}
+  map_answer: [IonSession, IonServiceClient]
+  verdict: match
+  differences: []
+  notes: "I first missed IonServiceClient by hand; the map's path showed it and the code confirmed it. The forward closure includes noise: the route calls Snake<T>, whose value.ToString() is linked via-override to every ToString override in the system (e.g. IonServiceClient.Change.ToString)."
+
+- id: Q12
+  question: What tables does GET /visits/{id} read?
+  source: daily 2026-10-19 (visit reads)
+  normalize: [strip_prefix]
+  sql: |
+    with recursive down(m, depth) as (
+      select 'ent:http:GET {group}/visits/{id:guid}', 0
+      union
+      select c.dst, down.depth+1 from relations c join down on c.src=down.m where c.type='calls' and down.depth < 30),
+    srcs as (select m id from down union select e.id from elements e where e.in_member in (select m from down) or e.parent in (select m from down)),
+    tp as (select p.src prop, t.parent tbl from relations p join elements t on t.id=p.dst where p.type='maps-to' and t.level='column')
+    select distinct tp.tbl from relations r join tp on tp.prop=r.dst where r.type='reads' and r.src in (select id from srcs)
+    union select distinct r.dst from relations r where r.type='reads-table' and r.src in (select id from srcs)
+  sql_attempts: 1
+  truth:
+    - {item: "operations.visits", evidence: "VisitRepository.cs:23-24 GetByIdAsync"}
+    - {item: "operations.visit_logs", evidence: "VisitRepository.cs:102"}
+    - {item: "operations.visit_flags", evidence: "VisitRepository.cs:105"}
+    - {item: "operations.log_samples", evidence: "VisitRepository.cs:410"}
+    - {item: "operations.log_readings", evidence: "VisitRepository.cs:411"}
+    - {item: "operations.log_tasks", evidence: "VisitRepository.cs:412"}
+    - {item: "operations.log_refs", evidence: "VisitRepository.cs:413"}
+    - {item: "operations.visit_refs", evidence: "VisitRepository.cs:414"}
+    - {item: "operations.service_body_ion_refs", evidence: "VisitRepository.cs:416"}
+    - {item: "operations.visit_events", evidence: "VisitRepository.cs:345-346 HistoryAsync"}
+    - {item: "operations.agreements", evidence: "ReadVisits.cs:26 book.AddressesOf -> ArrangementBook.cs:66-68"}
+  map_answer: the 11 truth tables
+  verdict: match
+  differences: []
+  notes: "Exact, despite a forward closure of 657 members for a 3-call route (override fan-out). The closure is unusable for 'what does this route touch' as a member list, though table roll-ups happened to stay clean here."
+
+- id: Q13
+  question: What does DI bind for the interfaces on billing's close/issue path (IBillRepository, IHeldVisits, ICaptureCompleteness, IBillsToIssue, IWorkProduction, IAccrualStore)?
+  source: mapping session (what implements an interface / what DI binds), close-month trace
+  normalize: [type_short, type_short]
+  sql: |
+    select src, dst from relations
+    where type='di-binds'
+      and regexp_matches(src, '\.(IBillRepository|IHeldVisits|ICaptureCompleteness|IBillsToIssue|IWorkProduction|IAccrualStore)$')
+  sql_attempts: 1
+  truth:
+    - {item: "IBillRepository|BillRepository", evidence: "src/Billing/Infrastructure/BillingModule.cs:47"}
+    - {item: "ICaptureCompleteness|CaptureCompleteness", evidence: "BillingModule.cs:52"}
+    - {item: "IAccrualStore|AccrualStore", evidence: "src/Operations/OperationsModule.cs:52"}
+    - {item: "IHeldVisits|HeldVisits", evidence: "src/Host/Program.cs:91"}
+    - {item: "IWorkProduction|WorkProduction", evidence: "src/Host/Program.cs:89"}
+    - {item: "IBillsToIssue|BillsToIssue", evidence: "src/Host/Program.cs:93"}
+  map_answer: [IBillRepository|BillRepository, ICaptureCompleteness|CaptureCompleteness, IAccrualStore|AccrualStore]
+  verdict: misses
+  differences:
+    - "MISS all three Host bindings. No registration in Host/Program.cs (top-level statements, `builder.Services.Add...`) is extracted: 11 of 118 two-type registrations are missing system-wide (IBillingNotices, IBillsToIssue, ICatalog, IHeldVisits, IOperationalInvoices, IOperationalTerms, IOperationalVisits, IPlanTerms, IPortalCustomer, IVisitSpend, IWorkProduction). These are exactly the cross-module wiring points."
+  notes: "Call reachability still crosses these interfaces (calls via-interface use `implements`, which is present), so Q03 still works. Only the DI view is wrong."
+
+- id: Q14
+  question: Which modules write tables in another module's schema?
+  source: "mapping session ('which modules touch another module's schema'); MEMORY.md (WorkUnit vs revenue.billable_items)"
+  normalize: [strip_prefix, strip_prefix]
+  sql: |
+    with owner(schema, module) as (values ('operations','mod:Operations'), ('routing','mod:Operations'), ('maintenance','mod:Operations'),
+          ('revenue','mod:Billing'), ('accounts','mod:Accounts'), ('ion','mod:Ion'), ('qbo','mod:Qbo'), ('comms','mod:Comms'),
+          ('leads','mod:Leads'), ('dosing','mod:Dosing'), ('support','mod:Support')),
+    tp as (select p.src prop, t.parent tbl from relations p join elements t on t.id=p.dst where p.type='maps-to' and t.level='column'),
+    w as (
+      select coalesce(e.in_module, pe.in_module) module, tp.tbl
+        from relations r join elements e on e.id=r.src left join elements pe on pe.id=e.parent join tp on tp.prop=r.dst
+       where r.type='writes'
+      union
+      select coalesce(e.in_module, pe.in_module),
+             case when r.type='writes-column' then (select parent from elements c where c.id=r.dst) else r.dst end
+        from relations r join elements e on e.id=r.src left join elements pe on pe.id=e.parent
+       where r.type in ('inserts','updates','deletes','writes-column'))
+    select distinct w.module, w.tbl from w join owner o on o.schema = split_part(replace(w.tbl,'tbl:',''), '.', 1)
+    where o.module <> w.module
+  sql_attempts: 2
+  truth:
+    - {item: "Billing|operations.billable_items", evidence: "BillRepository.cs:214-228, AgreementCorrections.cs:121-128, WorkUnitBackfill.cs:73,116 (RevenueDbContext.cs:492 maps it)"}
+    - {item: "Operations|revenue.bills", evidence: "src/Operations/Infrastructure/Persistence/BillDiscounts.cs:18 insert into revenue.bills ... (comment :9-10 names it a known leak)"}
+    - {item: "Operations|revenue.bill_discounts", evidence: "BillDiscounts.cs:25 delete, :31 insert into revenue.bill_discounts"}
+  map_answer: [Billing|operations.billable_items, Operations|revenue.bills, Operations|revenue.bill_discounts]
+  verdict: match
+  differences: []
+  notes: "The map has no notion of which module owns a schema; the owner table had to be written by hand into the query (first attempt hard-coded one schema). The map's raw answer also lists Operations -> routing.* which is Operations' own EF schema under another name."
+
+- id: Q15
+  question: Which other modules does Leads call into?
+  source: "PR #235 (Leads map: who runs the workflow, decisions outside the Lead)"
+  normalize: [strip_prefix]
+  sql: |
+    select distinct d.in_module
+    from relations c join elements s on s.id=c.src join elements d on d.id=c.dst
+    where c.type='calls' and s.in_module='mod:Leads' and d.in_module <> 'mod:Leads'
+  sql_attempts: 2
+  truth:
+    - {item: "Accounts", evidence: "src/Leads/Application/BoundedPlaces.cs:41,44 IPlaces.Suggest/Resolve (Accounts.Application.Ports; implemented by Accounts/Infrastructure/GooglePlaces.cs:17)"}
+    - {item: "Comms", evidence: "src/Leads/Infrastructure/LeadNotices.cs:81,91,157 IComms.Email/Sms; :85 Link.Lead; Leads.csproj:39-40 references Accounts and Comms only"}
+  map_answer: [Accounts, Comms, Operations]
+  verdict: extras
+  differences:
+    - "EXTRA Operations: Leads calls TimeProvider.GetUtcNow(); the map links that call via-override to every override in the system, including Operations.Application.ScratchClock.GetUtcNow (ScratchBook.cs:17). Leads has no reference to Operations at all."
+  notes: "First attempt failed on a reserved word alias (`target`). via-override fan-out (3,902 edges) is the source; any module using TimeProvider or ToString gets a false dependency."

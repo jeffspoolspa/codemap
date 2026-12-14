@@ -1,0 +1,2607 @@
+- id: type:T:Accounts.Application.Contacts.ContactPointChange
+  kind: dto
+  sub: outcome
+  confidence: medium
+  evidence:
+  - nested sealed records Changed, Refused inherit it; private constructor
+  - 'usedBy: returned by application-service MoveContactPoint, NameContact and domain-service ClaimContactPoint'
+  - src/Accounts/Application/Contacts/ContactPointChange.cs:8
+  reason: A closed set of outcomes (Changed or Refused) that use cases and a domain service return; data with small lookups,
+    no identity, no state change.
+  note: A result union; a fact points toward value-object (equality by value, factory Of), but its role is to carry an answer
+    back to callers.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Application.Contacts.ContactsFromQuickBooksReport
+  kind: dto
+  sub: report
+  confidence: medium
+  evidence:
+  - 'usedBy: returned by application-service ContactsFromQuickBooks'
+  - 'members: many count/state properties, Lines (query)'
+  - src/Accounts/Application/Contacts/ContactsFromQuickBooks.cs:13
+  reason: A tally of what one QuickBooks contacts pass did, returned by its application service; counts only, no rules.
+  note: Could also be read as a read-model, but no query handler returns it; an application service does.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Application.Ports.AccountId
+  kind: value-object
+  sub: identifier
+  confidence: high
+  evidence:
+  - public readonly record struct AccountId(Guid Value)
+  - 'usedBy: parameter to application services, domain service, query handlers'
+  reason: A typed wrapper around a Guid, equal by value; it is the account's identifier, not an entity.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Application.Ports.AccountIdentity
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - constructor validates Kind against KnownKinds and rejects empty Ref
+  - src/Accounts/Application/Ports/IAccounts.cs:12
+  reason: Immutable record struct of (Kind, Ref) that validates itself on construction; no identity of its own.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Application.Ports.AccountKinds
+  kind: enumeration
+  sub: null
+  confidence: medium
+  evidence:
+  - 'members: Residential, Commercial constants; Known (query)'
+  - AtOpening(qboCompanyName) chooses a default kind
+  - src/Accounts/Application/Ports/IAccounts.cs:166
+  reason: A closed set of account kinds held as string constants, with a check. AtOpening is a small default rule, which points
+    slightly toward domain-service.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Application.Ports.GeocodedPlace
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - record GeocodedPlace(PlaceId, Formatted, Lat, Lng, Precision)
+  - 'members: Authoritative, AuthoritativeFor, LocaleMatches (policy/query)'
+  - 'usedBy: returned by port IGeocoder'
+  reason: An immutable geocoder answer with rules about its own grade; no identity of its own in this system (PlaceId is the
+    provider's key).
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Application.Ports.NewAccount
+  kind: command
+  sub: null
+  confidence: medium
+  evidence:
+  - 'usedBy: parameter of port IAccountOpening and AccountOpeningDoor; returned (built) by driving-adapter AccountEndpoints'
+  - member Fingerprint (policy) normalises the ask
+  - src/Accounts/Application/Ports/Opening.cs:140
+  reason: The ask to open an account, built by the HTTP endpoint and handed in as a parameter; data plus a fingerprint of
+    itself.
+  note: It is handed to a port (IAccountOpening) rather than an application service class, which points toward dto.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Application.Ports.NewCustomer
+  kind: dto
+  sub: null
+  confidence: high
+  evidence:
+  - 'usedBy: parameter of ports ICustomerPublisher, IQboCustomers; adapters IonCustomerPublisher, QboCustomerPublisher'
+  - src/Accounts/Application/Ports/Ports.cs:72
+  reason: Data carried out of Accounts to the systems that publish customers (QuickBooks, ION); state properties only, no
+    rules.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Application.Ports.PlacingSaved
+  kind: dto
+  sub: result
+  confidence: medium
+  evidence:
+  - 'usedBy: returned by port IServiceAddressPlacingStore and ServiceAddressPlacingStore'
+  - member Refused (factory)
+  - src/Accounts/Application/Ports/ServiceAddressPlacing.cs:49
+  reason: What the placing store reports back after saving; data plus a factory for the refused case.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Application.Ports.PostalAddress
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - record PostalAddress(Street, City, State, Postal, Unit)
+  - 'members: FromFormatted, WithUnitApart (policy)'
+  reason: An immutable address equal by its parts, with parsing rules of its own; no identity.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Application.Ports.ServiceAddressPlacingLoad
+  kind: dto
+  sub: load
+  confidence: medium
+  evidence:
+  - 'usedBy: returned by port IServiceAddressPlacingStore'
+  - 'members: Account, Texts, Unknown, TextOf (query)'
+  - src/Accounts/Application/Ports/ServiceAddressPlacing.cs:57
+  reason: 'What the placing store loads for a use case to decide on: an account plus proposal texts. Data with a lookup.'
+  note: A load shape for a use case; read-model is the other reading, but no query handler returns it to a caller.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Application.Ports.SourceRecordFields
+  kind: dto
+  sub: null
+  confidence: high
+  evidence:
+  - 'usedBy: returned by port ISourceRecords and QboSourceRecords'
+  - member ToSourceRecord (query) translates to SourceRecord
+  reason: Raw QuickBooks customer fields carried across the ISourceRecords port, with one translation to the domain's SourceRecord.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Domain.IAccountEvent
+  kind: domain-event
+  sub: marker
+  confidence: medium
+  evidence:
+  - 'usedBy: implemented by AccountOpened, ServiceAddressAdded'
+  - member AggregateId only
+  - src/Accounts/Domain/Events.cs:7
+  reason: A marker interface that the account's events share; its implementers are named in the past tense.
+  note: Its implementers AccountOpened and ServiceAddressAdded were given value-object by the rules; their names read as domain
+    events.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Infrastructure.AccountOpeningDoor.Saved
+  kind: dto
+  sub: result
+  confidence: high
+  evidence:
+  - 'usedBy: returned by repository-implementation AccountOpeningDoor only'
+  - private sealed record; member Refused (factory)
+  reason: A private result shape the AccountOpeningDoor uses internally to carry what it saved.
+  note: Nested in AccountOpeningDoor; part of its parent's contract.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Infrastructure.Eastern
+  kind: utility
+  sub: null
+  confidence: high
+  evidence:
+  - TimeZoneInfo America/New_York; Today, Day, Midnight
+  - src/Accounts/Infrastructure/Decisions.cs:900
+  reason: Time-zone helper for Eastern days; no domain types in or out.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Infrastructure.IonMatcher
+  kind: domain-service
+  sub: null
+  confidence: medium
+  evidence:
+  - 'members: Match, NormalizeName, NormalizeStreet (policy)'
+  - 'Markers: COLLECTIONS, DNS, DO NOT SERVICE ...'
+  - src/Accounts/Infrastructure/Resolution.cs:17
+  reason: Stateless matching rules deciding when an ION record is the same customer; a decision with business content (office
+    markers), not a technical helper.
+  note: Sits in Infrastructure and is called only by repository implementations, which points toward utility.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Infrastructure.LedgerValue
+  kind: utility
+  sub: null
+  confidence: medium
+  evidence:
+  - 'Of(theirs, theirsRaw) => theirs ?? theirsRaw; Same: ordinal string compare'
+  - src/Accounts/Infrastructure/Decisions.cs:870
+  reason: Tiny helpers over change-ledger values with no decision of note.
+  note: Takes ChangeLedgerRow, a persistence type, so it is not entirely free of the module's types.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Infrastructure.Persistence.AccountsDbContextFactory
+  kind: composition-root
+  sub: design-time
+  confidence: medium
+  evidence:
+  - implements IDesignTimeDbContextFactory<AccountsDbContext>
+  - UseNpgsql(Environment ACCOUNTS_DB ...)
+  reason: Builds the DbContext for EF design-time tooling (migrations); wiring, no runtime behaviour.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Accounts.Infrastructure.ServiceAddressRowForm
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - Of(PostalAddress, GeocodedPlace?) returns Form(Theirs, TheirsRaw, Resolved)
+  - src/Accounts/Infrastructure/Decisions.cs:887
+  reason: Builds a row form from an address and a geocoded place, using the place's own AuthoritativeFor rule.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Billing.Application.Disputes.DeclineReasonText
+  kind: mapper
+  sub: null
+  confidence: high
+  evidence:
+  - Of(DeclineReason) switch to display text
+  - src/Billing/Application/Disputes/DecideDispute.cs:13
+  reason: Turns a DeclineReason enum into its text; no decision.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Billing.Application.Disputes.DisputeReasonText
+  kind: mapper
+  sub: null
+  confidence: high
+  evidence:
+  - Of(DisputeReason) switch to display text
+  - src/Billing/Application/Disputes/OpenDispute.cs:9
+  reason: Turns a DisputeReason enum into its text; no decision.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Billing.Application.Invoicing.AutopayMethod
+  kind: dto
+  sub: null
+  confidence: medium
+  evidence:
+  - 'usedBy: returned by port IAutopayMethod and adapter AutopayMethodLookup; parameter of application-service CollectInvoice'
+  - HeldBy delegates to Domain.Invoices.InvoiceCustomer.WalletHolds
+  - src/Billing/Application/Invoicing/CollectInvoice.cs:213
+  reason: A payment method's facts carried across the IAutopayMethod port into the collect use case; its one rule is delegated
+    to the domain.
+  note: Value-object is the other reading (immutable, no behaviour that changes state), but it carries a PaymentMethodId,
+    the stored method's identity.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Billing.Application.Portal.TermsOfServiceText
+  kind: query-handler
+  sub: null
+  confidence: medium
+  evidence:
+  - member Current returns TermsDocument read from an embedded resource
+  - 'calledBy: entry GET {group}/portal-api/v1/terms; adapter OnboardingBillingDoor'
+  reason: Answers one question, the current terms text, by reading and never saving.
+  note: It reads an embedded resource, not a repository; utility is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Billing.Application.Pricing.ResidualCustomerName
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - Of(IonCustomerName) => BusinessName ?? Name ?? LastName
+  - src/Billing/Application/Pricing/ResidualCustomerName.cs:7
+  reason: Builds one display name from an ION customer's name fields with a fixed preference; little deciding.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Billing.Domain.Abstractions.IDomainEvent
+  kind: domain-event
+  sub: marker
+  confidence: high
+  evidence:
+  - 'interface IDomainEvent : INotification'
+  - 'usedBy: implemented by AgreementEnded, AutopayChanged, BillIssuedDomainEvent, ...; Entity holds a list of them'
+  reason: The marker every Billing domain event implements; entities record them.
+  note: Its implementers were given value-object by the rules; their names read as domain events.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Billing.Domain.Abstractions.IUnitOfWork
+  kind: unit-of-work
+  sub: interface
+  confidence: high
+  evidence:
+  - member SaveChangesAsync
+  - interface in Domain, no implementation found in the packet
+  reason: The abstraction for committing tracked changes together.
+  note: The packet shows no implementer and no caller.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Billing.Infrastructure.ExportValue
+  kind: utility
+  sub: null
+  confidence: medium
+  evidence:
+  - 'Consumable(unitCents, qty): Math.Round(... AwayFromZero), normalises negative zero'
+  - src/Billing/Infrastructure/ExportValue.cs:6
+  reason: A rounding helper that formats a consumable's value for export; used by an exporter and an export repository.
+  note: It is a money calculation, which points slightly toward domain-service, but its comment is about numeric formatting.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Billing.Infrastructure.Persistence.RevenueDbContextFactory
+  kind: composition-root
+  sub: design-time
+  confidence: medium
+  evidence:
+  - implements IDesignTimeDbContextFactory<RevenueDbContext>
+  - UseNpgsql(REVENUE_DB ...).CommandTimeout(1800)
+  reason: Builds the DbContext for EF design-time tooling (migrations); wiring, no runtime behaviour.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Billing.Presentation.Offices
+  kind: configuration
+  sub: null
+  confidence: medium
+  evidence:
+  - 'All: (Brand, City, Phone, PlaceId)[] copied from public.branches'
+  - 'calledBy: driving-adapter PortalPage'
+  - src/Billing/Presentation/Offices.cs:4
+  reason: Fixed office contact data the portal page shows; settings, no behaviour beyond Dial.
+  note: 'Not bound from configuration: hard-coded reference data (its comment says it was copied from public.branches). May
+    fit a new kind ''reference data''.'
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Billing.Presentation.PayPage
+  kind: driving-adapter
+  sub: view
+  confidence: medium
+  evidence:
+  - 'calledBy: entry GET {group}/pay/{token}, GET {group}/pay/{token}/done'
+  - 'members: Shell, Open, Closed, Done render HTML'
+  reason: Renders the customer pay page HTML for the pay endpoints; the presentation half of an entry handler.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Comms.Infrastructure.Offices
+  kind: configuration
+  sub: null
+  confidence: medium
+  evidence:
+  - BillingAddress const; nested Email(FromName, FromAddress, ReplyTo, AutoBcc), Sms(FromNumber, JwtKey)
+  - Slug(Office), EmailOf, SmsOf, Sender
+  - src/Comms/Infrastructure/Offices.cs:30
+  reason: Per-office sender settings (addresses, numbers) and lookups by office that CommsService uses.
+  note: Hard-coded rather than bound from configuration; Sender/Normalize carry a small rule.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Comms.Infrastructure.QuoteSender
+  kind: configuration
+  sub: null
+  confidence: high
+  evidence:
+  - Key = "Comms:QuoteFrom"; From(IConfiguration) validates the address
+  - 'calledBy: composition-root CommsModule'
+  reason: A setting bound from configuration with a default and validation.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Comms.Infrastructure.Renderer
+  kind: utility
+  sub: null
+  confidence: high
+  evidence:
+  - Placeholder regex {{name}}; Names, Render, RenderParts over strings
+  - src/Comms/Infrastructure/Renderer.cs:9
+  reason: 'A text templating helper: strings in, strings out, no domain types.'
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Comms.Link
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - private ctor validates id or ref; factories Account, Invoice, Visit, WorkOrder ...
+  - src/Comms/Application/IComms.cs:12
+  reason: An immutable typed reference (kind plus id or ref) that validates itself; equal by value.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Comms.Value
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - readonly record struct Value(string Text, bool IsHtml)
+  - factories Of, Raw, implicit from string
+  reason: A small immutable template argument value, equal by value.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Dosing.Infrastructure.Persistence.DosingDbContextFactory
+  kind: composition-root
+  sub: design-time
+  confidence: medium
+  evidence:
+  - implements IDesignTimeDbContextFactory<DosingDbContext>
+  reason: Builds the DbContext for EF design-time tooling (migrations); wiring, no runtime behaviour.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.AccrueVisit
+  kind: driving-adapter
+  sub: null
+  confidence: high
+  evidence:
+  - 'calledBy: entry accrue, accrue-dryrun, log producer, produce-logs'
+  - Sweep calls observe.Sweep and logs
+  reason: The handler behind CLI commands and the log-producer worker; starts accrual work by calling the ION ACL and IProduceLogs.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.Accrued
+  kind: dto
+  sub: output
+  confidence: high
+  evidence:
+  - 'usedBy: returned by AccrueVisit'
+  - Of(LogAccrual) copies fields
+  reason: An output shape a Host command returns, built from the domain's LogAccrual; data only.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.AccruedItem
+  kind: dto
+  sub: output
+  confidence: high
+  evidence:
+  - 'usedBy: field/parameter of Accrued only'
+  - Of(BillableItem) copies fields as strings and cents
+  reason: Flattened billable item carried inside Accrued; data only.
+  note: Part of Accrued's contract.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.AgreementPreview
+  kind: query-handler
+  sub: null
+  confidence: medium
+  evidence:
+  - members One, Card (load, query); Serialize
+  - 'constructor takes IAccounts, IAgreementRepository, IVisitRepository ...; calledBy: entry agreement-preview'
+  reason: Reads an account's agreements and visits and returns a preview object; reads, never saves.
+  note: It lives in Host and is called by a CLI entry, so driving-adapter is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.AgreementRebuild
+  kind: driving-adapter
+  sub: null
+  confidence: high
+  evidence:
+  - 'calledBy: entry task-classify, entry agreement-rebuild'
+  - src/Host/AgreementRebuild.cs:17
+  reason: 'Handler behind the agreement-rebuild and task-classify commands: finds the account, calls RebuildAgreements/ClassifyTask,
+    prints the outcome.'
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.AgreementReplay
+  kind: driving-adapter
+  sub: null
+  confidence: high
+  evidence:
+  - 'calledBy: entry agreement-carry, entry agreement-replay'
+  - src/Host/AgreementReplay.cs:18
+  reason: Handler behind the agreement replay/carry commands; drives the replay against live or scratch stores and prints
+    a card.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.BackfillAccounts
+  kind: adapter
+  sub: null
+  confidence: high
+  evidence:
+  - implements Operations.Presentation.IonAcl.Backfill.IBackfillAccounts
+  - constructor takes IAccounts, IAccountLookup, IGeocoder, IAccountOpening
+  reason: Implements Operations' backfill port over the Accounts module's ports; it translates ION customer ids into Accounts
+    calls.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.BackfillRunLock
+  kind: utility
+  sub: null
+  confidence: high
+  evidence:
+  - 'Hold: select pg_advisory_lock(@key) on its own connection'
+  - Key = 0x6261636B66696C6C
+  reason: A Postgres advisory lock that keeps backfill runs and observer passes from overlapping; technical, no domain types.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.BackfillRunLock.Held
+  kind: utility
+  sub: null
+  confidence: high
+  evidence:
+  - implements IAsyncDisposable; DisposeAsync releases the advisory lock
+  reason: The disposable hold that releases BackfillRunLock's lock.
+  note: Nested in BackfillRunLock; part of its parent's contract.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.BillingAgreementEndsBackfill
+  kind: driving-adapter
+  sub: null
+  confidence: high
+  evidence:
+  - 'calledBy: entry billing-agreement-ends; members Run (orchestration), Csv'
+  - src/Host/BillingAgreementEndsBackfill.cs:13
+  reason: 'Handler behind the billing-agreement-ends backfill command: reads ended agreements from Operations and calls Billing''s
+    EndAgreement for each, writing CSV.'
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.IonCustomerLinks
+  kind: adapter
+  sub: null
+  confidence: high
+  evidence:
+  - implements Ion.Writes.IIonCustomerCreated
+  - Created calls imports.Link(new AccountId(...), ionCustomerId, ...)
+  reason: Implements Ion's callback port by calling Accounts' IIonCustomerImports; translates an external ref into an AccountId.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.IonEventTrace
+  kind: query-handler
+  sub: null
+  confidence: medium
+  evidence:
+  - members Read returns IonEventView; Events, Inbox, Sources (load, query)
+  - 'calledBy: entry ion-event'
+  - src/Host/IonEventTrace.cs:17
+  reason: Answers 'what happened to this ION event' by reading outboxes and inboxes; reads, never saves.
+  note: Reads tables directly from Host by connection string and is called by a CLI entry, so driving-adapter is the other
+    reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.ObserveTasks
+  kind: driving-adapter
+  sub: null
+  confidence: high
+  evidence:
+  - 'calledBy: entry observe-task, observe-tasks, task observer (worker)'
+  - members One, Sweep call ObserveTask
+  reason: 'Handler behind the task observer worker and commands: pulls the ION task feed and hands each to the ObserveTask
+    use case.'
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.ObserveTrace
+  kind: utility
+  sub: null
+  confidence: medium
+  evidence:
+  - constructor ObserveTrace(string path); StreamWriter to path + .lines
+  - Record(ObserveReport), Snapshot, Describe
+  reason: Writes a diagnostic trace of observer reports to a file for a person to read.
+  note: It takes ObserveReport and agreement shapes, so it is not free of module types; a diagnostic writer may deserve its
+    own kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.Onboarding.AirtableOptions
+  kind: configuration
+  sub: null
+  confidence: high
+  evidence:
+  - properties Token, BaseId, OfficeTicketsTable, InternalAppUrl, SavannahOffice
+  - 'usedBy: injected into adapter AirtableOfficeTickets; calledBy composition-root Program'
+  reason: An options shape for the Airtable office-tickets adapter.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.Onboarding.StubWorld
+  kind: none
+  sub: null
+  confidence: medium
+  evidence:
+  - 'usedBy: injected into adapters PendingOnboardingAccounts, PendingOnboardingBilling, PendingOnboardingOperations, PendingDeposits'
+  - members Seed, Add; Kim, Lee, NotMeAccount seeded data
+  - src/Host/Onboarding/PendingOnboarding.cs:18
+  reason: 'An in-memory stand-in world (seeded accounts, sessions, contacts) that the Pending* onboarding adapters read and
+    write instead of the real modules: a fake.'
+  note: null
+  escalate: true
+  question: 'StubWorld is an in-memory seeded store that the Pending* onboarding adapters use: is it a temporary fake standing
+    in for the real modules (a test double, its own kind), or should it be read as an in-memory repository-implementation?'
+  status: draft
+- id: type:T:Host.Onboarding.StubWorld.Account
+  kind: entity
+  sub: stub
+  confidence: medium
+  evidence:
+  - Number assigned from a shared counter; Contacts, Places, Card mutable
+  - 'usedBy: returned by adapter PendingOnboardingAccounts'
+  reason: A stub account with its own number and changing state inside StubWorld.
+  note: Part of StubWorld's contract; its kind follows the answer to StubWorld's question.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.OnboardingWiring.OnboardingVocabulary
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - members Snake, Expires, Office, Channel, Cadence, Code, Postal ...
+  - 'calledBy: adapters OnboardingAccountsDoor, OnboardingBillingDoor, OnboardingOperationsDoor ...'
+  reason: Translates values between the onboarding wire vocabulary and the modules' types for the onboarding doors.
+  note: Code and Postal carry small checks (policy role).
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Host.SharedSecretAuth
+  kind: driving-adapter
+  sub: middleware
+  confidence: medium
+  evidence:
+  - SharedSecretAuth(RequestDelegate next, IConfiguration); reads Api:SharedSecret
+  - Invoke lets /health, /pay, /portal through
+  reason: HTTP middleware that guards every inbound request with the shared secret before any handler runs.
+  note: It starts no work itself; it gates the entry points. A middleware/guard kind may fit better.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Hosting.Heartbeat
+  kind: utility
+  sub: monitoring
+  confidence: medium
+  evidence:
+  - members Woke, Failed (command) update LastWokeUtc, Wakes, LastFailure
+  - src/Hosting/Heartbeat.cs:6
+  reason: Tracks one worker's liveness (last woke, last failed); technical monitoring state with no domain meaning.
+  note: Entity-shaped (a name and changing state), but the state is about the process, not the business.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Hosting.Heartbeats
+  kind: utility
+  sub: monitoring
+  confidence: high
+  evidence:
+  - For(name) finds or adds a Heartbeat under a lock; All
+  - 'usedBy: injected into driving-adapter Sweeper'
+  reason: The registry of worker heartbeats the Sweeper uses; technical.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Hosting.Schedule
+  kind: value-object
+  sub: null
+  confidence: medium
+  evidence:
+  - abstract record; factories Every, At, OnRequest; UntilNext
+  - nested Interval, Anchored, Requested; usedBy configuration SweeperOptions
+  reason: An immutable description of when a worker runs, with its own calculation of the next wait; no identity.
+  note: Technical rather than domain; configuration is the other reading since SweeperOptions holds it.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Hosting.Schedule.Anchored
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - base Hosting.Schedule; overrides UntilNext, WakesOnNudge, RunsOnStart
+  - src/Hosting/Schedule.cs:45
+  reason: Daily at a wall-clock time in a zone; computes the wait to the next run. One case of Schedule.
+  note: Nested in Schedule; part of its parent's contract.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Hosting.Schedule.Interval
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - base Hosting.Schedule; overrides UntilNext, WakesOnNudge, RunsOnStart
+  - src/Hosting/Schedule.cs:37
+  reason: A fixed interval between runs. One case of Schedule.
+  note: Nested in Schedule; part of its parent's contract.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Hosting.Schedule.Requested
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - base Hosting.Schedule; overrides UntilNext, WakesOnNudge, RunsOnStart
+  - src/Hosting/Schedule.cs:29
+  reason: Runs only when asked; waits forever otherwise. One case of Schedule.
+  note: Nested in Schedule; part of its parent's contract.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Adapters.ArrangementAssertions
+  kind: domain-service
+  sub: null
+  confidence: medium
+  evidence:
+  - StartingPointMatches(TaskChange, IonTask) throws RoutingRuleException when ION disagrees
+  - 'calledBy: adapter Arrangements'
+  - src/Ion/Adapters/ArrangementAssertions.cs:15
+  reason: 'Stateless checks that a routing change''s stated starting point matches ION before it is written: a decision, no
+    state, no load/save.'
+  note: Lives in Ion/Adapters and is called by an adapter, which points toward utility; its content is the routing-change
+    rule.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Adapters.ArrangementTranslation
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - members ToIonChange, ToSuccessor (mapper), ScheduleFromStartDays
+  - 'calledBy: adapter Arrangements'
+  - src/Ion/Adapters/ArrangementTranslation.cs:15
+  reason: Translates arrangement changes into ION's task terms for the Arrangements adapter.
+  note: 'SuccessorStartsOn and ToIonChange carry policy roles: some deciding about ION''s schedule rules.'
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Adapters.Map
+  kind: mapper
+  sub: null
+  confidence: high
+  evidence:
+  - Day(ServedDay) <-> Ion.Tasks.ServedDay; Cadence(ServiceCadence) <-> IonCadence
+  - src/Ion/Adapters/Map.cs:7
+  reason: Two-way conversions between Operations' and Ion's shapes; no decision beyond refusing an unmapped cadence.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Adapters.ServiceCatalog
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - 'OperationsByPrice: price -> ION operation id; Profiles by (PropertyClass, Chlorination)'
+  - members ToIonTask (mapper), Contradiction (policy)
+  - src/Ion/Adapters/ServiceCatalog.cs:16
+  reason: Builds an ION task from an arrangement using fixed lookup tables of ION ids.
+  note: Contradiction is a check, and the lookup tables are reference data.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Customers.CustomerSync
+  kind: adapter
+  sub: null
+  confidence: medium
+  evidence:
+  - implements Ion.Customers.IIonCustomerSync
+  - 'HeaderMap: db column -> ION report headers; Run (save) writes the mirror via IonDbContext'
+  reason: Reads ION's customer report and writes it into the ion mirror; translates report headers to columns.
+  note: It both reads an outside system and writes tables, so repository-implementation is a partial reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Customers.IIonCustomerSync
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - member Run(commit) returns IonCustomerSyncReport
+  - 'usedBy: implemented by CustomerSync; calledBy entries ion customers, ion-customer-sync'
+  reason: The Ion module's interface for syncing customers from ION into the mirror.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.EasternClock
+  kind: utility
+  sub: null
+  confidence: high
+  evidence:
+  - Zone America/New_York; UntilNext, Today
+  - src/Ion/EasternClock.cs:6
+  reason: Eastern time-zone helper; no domain types.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.IonSession
+  kind: adapter
+  sub: gateway
+  confidence: medium
+  evidence:
+  - members Fetch, GetText, PostForm, OpenTaskForm, CreateTask; _oneAtATime lock; ExpiredMarker security/logout.cfm
+  - 'usedBy: parameter/injected into LogSync, ItemSync, WorkOrderSync, IonTasks, IonLogs ...'
+  reason: The HTTP session client that signs in to ION and drives its pages; every ION sync and write goes through it.
+  note: It implements no port in the packet; it is the low-level client the Ion adapters share.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.CensusRow
+  kind: dto
+  sub: parsed-row
+  confidence: medium
+  evidence:
+  - From(IReadOnlyList<string> row) reads cells 0..19
+  - 'usedBy: parameter of TaskSync only'
+  reason: One parsed row of ION's task census report, data plus cell parsing.
+  note: Named *Row but maps to no table; it is a report row, not a persistence-model.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.CustomerRereads
+  kind: repository-implementation
+  sub: null
+  confidence: medium
+  evidence:
+  - implements IIonCustomerRereads; Enqueue, List, IsVerified over mirrorDb.CustomerRereads
+  - Work (save) calls LogCapture
+  reason: Stores and coalesces the customer re-read queue in the ion mirror and works it.
+  note: Work drives a capture from ION, which points toward adapter.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.IIonCustomerRereads
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - members Enqueue, List, IsVerified, Work
+  - 'usedBy: implemented by CustomerRereads; injected into RereadTriggers, TaskSync'
+  reason: The Ion module's interface to the re-read queue.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.IIonItemSync
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - 'members: Run'
+  - 'usedBy: implemented by ItemSync'
+  reason: The Ion module's interface for syncing ION's item list; callers (entries, adapters, workers) depend on it, one class
+    implements it.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.IIonLogSync
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - 'members: GetLogsByCustomer, GetLogsByDay, GetLogsById, GetPhotos, Run, Wake'
+  - 'usedBy: implemented by LogSync'
+  reason: The Ion module's interface for reading service logs from ION into the mirror (by day, customer, id; photos); callers
+    (entries, adapters, workers) depend on it, one class implements it.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: true
+  question: 'The Ion Mirror interfaces (IIonLogSync, IIonTaskSync, IIonWorkOrderSync and the rest) are offered by Ion and
+    used by other modules'' adapters and by CLI entries: should a module''s offered interface count as a port, or as its own
+    kind (a provided interface / module API)?'
+  status: draft
+- id: type:T:Ion.Mirror.IIonRawProbe
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - 'members: Chain, Fetch, FetchBytes, PostThen'
+  - 'usedBy: implemented by IonRawProbe'
+  reason: The Ion module's interface for raw diagnostic fetches against ION; callers (entries, adapters, workers) depend on
+    it, one class implements it.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.IIonRereadTriggers
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - 'members: EnqueueGaps, EnqueueRolling'
+  - 'usedBy: implemented by RereadTriggers'
+  reason: The Ion module's interface for queueing re-reads (gaps, rolling); callers (entries, adapters, workers) depend on
+    it, one class implements it.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.IIonTaskSync
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - 'members: GetTasksById, Run, RunCensus, RunReferenced'
+  - 'usedBy: implemented by TaskSync'
+  reason: The Ion module's interface for syncing ION tasks (crawl, census, referenced); callers (entries, adapters, workers)
+    depend on it, one class implements it.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.IIonTransactionSync
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - 'members: LastRefreshed, Run, Verify'
+  - 'usedBy: implemented by TransactionSync'
+  reason: The Ion module's interface for syncing ION's transaction ledger; callers (entries, adapters, workers) depend on
+    it, one class implements it.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.IIonWorkOrderSync
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - 'members: Detail, Grind, Run'
+  - 'usedBy: implemented by WorkOrderSync'
+  reason: The Ion module's interface for syncing ION work orders; callers (entries, adapters, workers) depend on it, one class
+    implements it.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.IonDbContextFactory
+  kind: composition-root
+  sub: design-time
+  confidence: medium
+  evidence:
+  - implements IDesignTimeDbContextFactory<IonDbContext>
+  reason: Builds the DbContext for EF design-time tooling (migrations); wiring, no runtime behaviour.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.IonMirror
+  kind: repository-implementation
+  sub: null
+  confidence: medium
+  evidence:
+  - members Write, WriteLog, WriteWorkOrder (save) over IDbContextFactory<IonDbContext>
+  - 'usedBy: injected into LogCapture, TaskSync, WorkOrderSync, IonTasks'
+  reason: Writes captured ION records into the mirror tables (upserts, vocabulary cache); the store the syncs save through.
+  note: Implements no repository interface in the packet.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.IonRawProbe
+  kind: adapter
+  sub: diagnostic
+  confidence: high
+  evidence:
+  - implements IIonRawProbe; each call opens an IonSession and fetches
+  - 'calledBy: entries ion-probe, ion-get, ion-post ...'
+  reason: Implements the raw-probe interface over ION's pages via IonSession.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.ItemSync
+  kind: adapter
+  sub: null
+  confidence: medium
+  evidence:
+  - implements IIonItemSync; Run uses IonSession to read the item grid; Upsert (save)
+  reason: Reads ION's item list and writes it into the mirror.
+  note: Also writes tables, so repository-implementation is a partial reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.LogCapture
+  kind: adapter
+  sub: null
+  confidence: medium
+  evidence:
+  - Capture(IonSession, logIds) reads log forms and writes through IonMirror
+  - 'usedBy: injected into CustomerRereads, LogSync'
+  reason: Reads service logs from ION pages and hands them to the mirror; the capture step the log syncs share.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.LogForm
+  kind: dto
+  sub: parsed-form
+  confidence: medium
+  evidence:
+  - record LogForm(LogId, Fields, Controls, Items, Options); Parse (factory)
+  - 'usedBy: parameter of IonMirror, IonLogs, LogEdit'
+  reason: ION's service-log form as parsed from its page; data with field lookups.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.LogPhotos
+  kind: adapter
+  sub: null
+  confidence: medium
+  evidence:
+  - Capture(IonSession, logIds) reads photo pages, writes the mirror in chunks of 50
+  - 'Thumbnails: ionpoolcare S3 URL'
+  reason: Reads service-log photos from ION and stores their references in the mirror.
+  note: It also writes the ion mirror tables, so repository-implementation is a partial reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.LogSync
+  kind: adapter
+  sub: null
+  confidence: medium
+  evidence:
+  - implements Ion.Mirror.IIonLogSync
+  - constructor takes IonOptions, IonDbContext factory, LogCapture, LogPhotos; SweepDay (save)
+  reason: Implements the log-sync interface by reading ION's day census and log pages into the mirror.
+  note: It also writes the ion mirror tables, so repository-implementation is a partial reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.RereadRequest
+  kind: command
+  sub: null
+  confidence: medium
+  evidence:
+  - record RereadRequest(IonCustomerId, From, To, Trigger); Refusal (policy) validates a door request
+  - 'usedBy: parameter of IIonCustomerRereads.Enqueue; returned by RereadTriggers'
+  reason: The request to re-read a customer's logs over a period, handed to the re-read queue.
+  note: It is handed to a port, not an application service class; dto is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.RereadTriggers
+  kind: application-service
+  sub: null
+  confidence: medium
+  evidence:
+  - implements Ion.Mirror.IIonRereadTriggers
+  - members ActiveCustomers, EnqueueGaps (load), Gaps, MaxGapDays (policy); calls IIonCustomerRereads
+  reason: 'One use case per call: load the mirror, decide which customers'' stretches need re-reading, and enqueue them.'
+  note: It reads mirror tables directly and the gap rule is a decision of its own, so domain-service is a partial reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.TaskSync
+  kind: adapter
+  sub: null
+  confidence: medium
+  evidence:
+  - implements Ion.Mirror.IIonTaskSync
+  - members Run, RunCensus, RunReferenced, PlanFetches (policy); IonMirror injected
+  reason: 'Implements the task-sync interface: reads ION''s task census and forms and writes them through IonMirror.'
+  note: It also writes the ion mirror tables, so repository-implementation is a partial reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.TransactionSync
+  kind: adapter
+  sub: null
+  confidence: medium
+  evidence:
+  - implements Ion.Mirror.IIonTransactionSync
+  - Run opens IonSession, fetches /reports/transactions.cfm, Run/Verify (save)
+  reason: Reads ION's transaction ledger report and writes the window into the mirror.
+  note: It also writes the ion mirror tables, so repository-implementation is a partial reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.WoDetail
+  kind: dto
+  sub: parsed-form
+  confidence: medium
+  evidence:
+  - record WoDetail(WoNumber, Fields, Options, Lines, StatusFacts, InvoiceNumber, ScheduleStatus)
+  - ParseForm, ParseItems, ParseStatus (policy) parse HTML
+  reason: A work order's detail as parsed from ION's page; data plus parsing.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Mirror.WorkOrderSync
+  kind: adapter
+  sub: null
+  confidence: medium
+  evidence:
+  - implements Ion.Mirror.IIonWorkOrderSync
+  - 'CensusMap: column -> report headers; Run, Grind, PullDetails'
+  reason: Implements the work-order sync over ION's report and detail pages, writing through IonMirror.
+  note: It also writes the ion mirror tables, so repository-implementation is a partial reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Reports.IonReports
+  kind: adapter
+  sub: gateway
+  confidence: medium
+  evidence:
+  - IonReports(IonSession session); FetchGrid, FetchDirectGrid, MapColumns
+  - 'calledBy: CustomerSync, TaskSync, WorkOrderSync, TransactionSync'
+  reason: Fetches and parses ION report grids over the session for the syncs.
+  note: Implements no port in the packet; a shared low-level reader.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.ServiceBodies.IIonServiceBodies
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - members List, Save over IonBody
+  - 'usedBy: implemented by IonServiceBodies; injected into adapter ServiceBodies'
+  reason: The Ion module's interface for reading and saving a customer's bodies of water in ION.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.ServiceBodies.IonServiceBodies
+  kind: adapter
+  sub: null
+  confidence: high
+  evidence:
+  - implements Ion.ServiceBodies.IIonServiceBodies
+  - IonServiceBodies(IonSession session); TypeIds POOL/SPA/FOUNTAIN
+  reason: Implements the service-bodies interface over ION's pages; translates body types to ION ids.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.ServiceLogs.IIonLogs
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - members ReadTimes, ReadItems, ReadFailure, CorrectLogTimes, CorrectLogItems, CorrectLogFailure
+  - 'usedBy: implemented by IonLogs; injected into adapter Logs'
+  reason: The Ion module's interface for reading and correcting one service log in ION.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.ServiceLogs.IonLogTimes
+  kind: dto
+  sub: null
+  confidence: medium
+  evidence:
+  - record IonLogTimes(TimeOnly? In, TimeOnly? Out)
+  - 'usedBy: returned by IIonLogs, IonLogs; parameter/returns of adapter Logs'
+  reason: A log's time in and out carried across the IIonLogs interface.
+  note: Immutable and equal by value, so value-object is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.ServiceLogs.IonLogs
+  kind: adapter
+  sub: null
+  confidence: high
+  evidence:
+  - implements Ion.ServiceLogs.IIonLogs
+  - IonLogs(IonSession session); ReadTimes => LogEdit.TimesOf(LogForm.Parse(...))
+  reason: Implements the logs interface over ION's log form pages.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.ServiceLogs.LogEdit
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - TimesOf, ItemsOf, FailureOf build IonLogTimes, IonLogItem, IonLogFailure from LogForm
+  - Build, Times, Items, Failure (policy) build correction requests
+  reason: Builds Ion's log shapes from a parsed form, and correction requests from them.
+  note: 'The correction builders refuse when the form does not hold what was believed: some deciding.'
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Tasks.IIonTasks
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - members Read, Create, Amend, Preview, PreviewCreate, Describe ...
+  - 'usedBy: implemented by IonTasks; injected into adapter Arrangements'
+  reason: The Ion module's interface for reading, creating and amending ION tasks.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Tasks.IonTask
+  kind: dto
+  sub: null
+  confidence: medium
+  evidence:
+  - record IonTask(TaskId, CustomerId, Cadence, StartsOn, ..., ImageRequired); AsSpecification (mapper)
+  - 'usedBy: returned by IIonTasks; parameter of adapter Arrangements'
+  reason: A task as ION holds it, carried across the IIonTasks interface.
+  note: TaskId is ION's identity, but this system does not change it; value-object is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Tasks.IonTasks
+  kind: adapter
+  sub: null
+  confidence: high
+  evidence:
+  - implements Ion.Tasks.IIonTasks
+  - IonTasks(IonSession session, IonMirror mirror); Read => Translate(form)
+  reason: Implements the tasks interface over ION's task form pages and mirrors what it reads.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Tasks.TaskForm
+  kind: dto
+  sub: parsed-form
+  confidence: medium
+  evidence:
+  - record TaskForm(IonTaskId, Fields, Days, Options); Parse (factory)
+  - ApplyDays, ApplySchedule, AsNewTask, RequireUnchanged (policy)
+  reason: ION's task edit form as parsed from its page, with the rules for editing it.
+  note: It carries many policy members about ION's form, which points toward value-object.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Tasks.TaskList
+  kind: mapper
+  sub: parser
+  confidence: medium
+  evidence:
+  - IdsIn(string html) finds the table headed 'Task ID' and reads its ids
+  - 'calledBy: IonSession'
+  reason: Parses ION's task list page into a set of task ids.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.IIonCustomerCreated
+  kind: port
+  sub: null
+  confidence: high
+  evidence:
+  - member Created(externalRef, ionCustomerId) -> bool
+  - 'usedBy: implemented by Host IonCustomerLinks; injected into WriteWatcher'
+  reason: Ion's interface for what it asks of the outside when a customer write lands (hand it to whoever links it); implemented
+    outside the module.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.IIonCustomers
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - members Request(IonCustomerRequest), Asked
+  - 'usedBy: implemented by IonCustomers; injected into adapter IonCustomerPublisher'
+  reason: The Ion module's interface for asking ionservice to create an ION customer.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.IIonWritesNow
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - members Task(Guid key), Customer(Guid key) -> IonWriteNow?
+  - 'usedBy: implemented by WriteWatcher; no callers in the packet'
+  reason: The Ion module's interface for asking where a write stands now.
+  note: An interface the Ion module offers (provided), not one a consumer owns for what it asks; port is the nearest kind.
+    No caller is recorded.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.IServiceWrites
+  kind: port
+  sub: null
+  confidence: high
+  evidence:
+  - members RequestTask (POST /v2/tasks), RequestCustomer (POST /v2/customers), Read, ReadCustomer
+  - 'usedBy: implemented by IonServiceWrites; injected into Arrangements, IonCustomers, WriteWatcher'
+  reason: The interface Ion holds for what it asks of ionservice; one HTTP class implements it.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.IWriteBook
+  kind: repository
+  sub: null
+  confidence: medium
+  evidence:
+  - members Get, Add, Unsettled, Update over WriteRow
+  - 'usedBy: implemented by WriteBook'
+  reason: The interface the write book of service writes is loaded and saved through.
+  note: It moves WriteRow, a row shape, rather than an aggregate, which points toward port.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.IonCustomerAttempts
+  kind: utility
+  sub: null
+  confidence: medium
+  evidence:
+  - 'Key(key, attempt) => attempt == 1 ? key : $"{key}:{attempt}"'
+  - src/Ion/Writes/IIonCustomers.cs:52
+  reason: Builds the idempotency key for the nth attempt; a tiny technical rule.
+  note: The attempt-numbering is a rule about ionservice writes, which points slightly toward domain-service.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.IonCustomers
+  kind: application-service
+  sub: null
+  confidence: medium
+  evidence:
+  - implements Ion.Writes.IIonCustomers
+  - Request validates, reads IWriteBook, calls IServiceWrites, records the write; Newest (load, orchestration)
+  reason: 'One use case: ask ionservice for a customer under a key, record the attempt in the write book, answer its state.'
+  note: It implements an interface Ion offers and calls out to ionservice, so adapter is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.IonOffices
+  kind: mapper
+  sub: null
+  confidence: high
+  evidence:
+  - 'IdFor(office): brunswick -> 4249, richmond_hill -> 6599 ...'
+  - src/Ion/Writes/IIonCustomers.cs:17
+  reason: Maps an office slug to ION's office id.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.IonServiceWrites
+  kind: adapter
+  sub: null
+  confidence: high
+  evidence:
+  - implements Ion.Writes.IServiceWrites
+  - IonServiceWrites(HttpClient, IonServiceOptions); POST /v2/tasks with Idempotency-Key
+  reason: Implements IServiceWrites over ionservice's HTTP API; translates to and from its JSON.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.WriteBook
+  kind: repository-implementation
+  sub: null
+  confidence: high
+  evidence:
+  - implements Ion.Writes.IWriteBook
+  - db.Writes.Add(row); SaveChangesAsync over IonDbContext
+  reason: Implements the write book over EF.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.WriteIdConverter
+  kind: utility
+  sub: null
+  confidence: high
+  evidence:
+  - 'JsonConverter<string>: reads a number or a string as a write id'
+  reason: A JSON converter; technical, no domain meaning.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Ion.Writes.WriteWatcher
+  kind: application-service
+  sub: null
+  confidence: medium
+  evidence:
+  - implements Ion.Writes.IIonWritesNow
+  - 'Pass, Step (save, load): reads unsettled writes, asks ionservice, settles them, calls IIonCustomerCreated and BindArrangementSource'
+  - 'calledBy: entry ion write watcher'
+  reason: 'Watches recorded writes to ionservice to an end: load each unsettled write, ask ionservice, save the outcome, hand
+    landed customers over.'
+  note: It is the body of a worker entry, so driving-adapter is a partial reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:IonService.Infrastructure.IonServiceClient.Refusal
+  kind: dto
+  sub: parsed-response
+  confidence: high
+  evidence:
+  - record Refusal(Code, Text, Current); Read(HttpResponseMessage) parses the body
+  - 'usedBy: none; calledBy adapter IonServiceClient'
+  reason: An ionservice refusal as parsed from an HTTP response.
+  note: Nested in IonServiceClient; part of its parent's contract.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:IonService.Infrastructure.Tasks.TaskCatalog
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - ToIonTask (mapper); OperationsByPrice, Profiles lookups
+  - refusal codes CadenceNotSupported, DayNotSupported, BiWeeklyNotOneDay ...; Refusal (policy)
+  reason: Builds an ionservice task request from an arrangement with fixed ION id tables, or names why it cannot.
+  note: Refusal decides what ionservice can take; some deciding.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:IonService.Infrastructure.Tasks.TaskRequests
+  kind: adapter
+  sub: null
+  confidence: medium
+  evidence:
+  - TaskRequests(IonServiceClient client); Request (policy)
+  - codes IonServiceRefused, WriteKeyReused, IonFailed
+  reason: Asks ionservice for task writes through its client and translates its answers into named outcomes.
+  note: The packet records no callers and no interface it implements, so its place is thin; application-service is the other
+    reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:IonService.Infrastructure.WriteIdConverter
+  kind: utility
+  sub: null
+  confidence: high
+  evidence:
+  - 'JsonConverter<string>: reads a number or a string as a write id'
+  reason: A JSON converter; technical, no domain meaning.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.AccountShown
+  kind: read-model
+  sub: null
+  confidence: medium
+  evidence:
+  - record AccountShown(Name, Email, Phone, New, Contacts, Number); Of(Lead) masks unless CodeVerified
+  - 'usedBy: part of OnboardingView; parameter of driving-adapter OnboardingWire'
+  reason: The account as the onboarding view shows it to a lead; data shaped for a reader.
+  note: Of carries a showing rule (masked unless the code is verified).
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.CheckAddress
+  kind: query-handler
+  sub: null
+  confidence: high
+  evidence:
+  - Run(placeId, ...) returns CheckAnswer; reads BoundedPlaces, ServiceArea, WaitlistSwitches
+  - 'calledBy: entry POST {group}/addresses/check, POST {group}/leads-api/v1/addresses/check'
+  reason: Answers whether an address is in the service area and which office takes it; reads, never saves.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.ContactShown
+  kind: read-model
+  sub: null
+  confidence: medium
+  evidence:
+  - record ContactShown(Name, Email, Phone, You, Id, Roles); MaskedOf, Full, Hidden
+  - 'usedBy: field of AccountShown; calledBy domain-service CustomerViews'
+  reason: A contact as the onboarding view shows it, masked or full.
+  note: Part of AccountShown's shape.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.LeadView
+  kind: read-model
+  sub: null
+  confidence: high
+  evidence:
+  - Of(Lead lead, DateTimeOffset now)
+  - 'calledBy: query-handler ReadLead; application-services OpenLead, RequestQuote, SetAddress ...'
+  reason: The lead as callers see it, returned by the read and the lead use cases.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.LeadsWords
+  kind: utility
+  sub: null
+  confidence: high
+  evidence:
+  - 'Snake(name): PascalCase to snake_case'
+  reason: A string helper; no domain types.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.Masked
+  kind: utility
+  sub: null
+  confidence: medium
+  evidence:
+  - 'Name: ''Ann Lee'' as ''Ann L.''; Email: ''a***@example.com''; Phone: last four digits'
+  - src/Leads/Application/OnboardingAnswers.cs:111
+  reason: Masks names, emails and phones for display.
+  note: Masking is a privacy rule shown to leads, which points slightly toward domain-service.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.MethodShown
+  kind: read-model
+  sub: null
+  confidence: medium
+  evidence:
+  - record MethodShown(Ref, Brand, Last4, Expires, Default, OnFile); For(Lead, cards) filters by CardOnFileMayShow
+  - 'usedBy: part of OnboardingView'
+  reason: A saved card as the onboarding view shows it.
+  note: For carries a showing rule.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.OfficeAnswer
+  kind: dto
+  sub: outcome
+  confidence: medium
+  evidence:
+  - record OfficeAnswer(Outcome, Lead, Refusal, Reason); Not (factory)
+  - 'usedBy: returned by application-service OfficeActions, application-service ReadOnboarding, application-service ScheduleLead,
+    application-service SetOfficeSanitizer ...'
+  reason: 'The answer office use cases return: an outcome code with the lead or a refusal.'
+  note: Read-model is the other reading; application services, not query handlers, return it.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.OfficeLead
+  kind: read-model
+  sub: null
+  confidence: medium
+  evidence:
+  - record OfficeLead(Lead Lead, OfficeFacts? Facts); Status, Expired, Previous, NextFollowUp set at the read
+  - 'usedBy: returned by application-service ListLeads, application-service ReadOnboarding, application-service ScheduleLead'
+  reason: The lead as the office sees it at a read, with facts computed at that moment.
+  note: It carries the Lead aggregate itself, not a flattened copy.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.OnboardingAnswer
+  kind: dto
+  sub: outcome
+  confidence: medium
+  evidence:
+  - record OnboardingAnswer(Outcome, View, Refusal, ChallengeId, Office); Not, Refused, Of (factory)
+  - 'usedBy: returned by application-service AcceptQuote, application-service AccountChanges, application-service AddAccountContact,
+    application-service ConfirmPayment ...'
+  reason: 'The answer the onboarding use cases return: an outcome with the view or a refusal.'
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.OnboardingView
+  kind: read-model
+  sub: null
+  confidence: high
+  evidence:
+  - record OnboardingView(Status, Step, Office, Lead, ... Methods, AgreementDraft)
+  - 'usedBy: returned by domain-service CustomerViews; field of OnboardingAnswer'
+  reason: The whole onboarding screen state a lead's page is built from; data shaped for a reader.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.Ports.AccountOpeningAnswer
+  kind: dto
+  sub: outcome
+  confidence: high
+  evidence:
+  - record AccountOpeningAnswer(AccountId, ServiceAddressId, Refused); Held, Invalid
+  - 'usedBy: returned by adapter OnboardingAccountsDoor, adapter PendingOnboardingAccounts, port IOnboardingAccounts'
+  reason: What the onboarding accounts port answers when asked to open an account.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.Ports.CodeSend
+  kind: dto
+  sub: outcome
+  confidence: high
+  evidence:
+  - record CodeSend(Outcome, ChallengeId); Sent (factory)
+  - 'usedBy: returned by adapter OnboardingBillingDoor, adapter PendingOnboardingBilling, port IOnboardingBilling'
+  reason: What the onboarding billing port answers when asked to send a code.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.ReasonCode
+  kind: utility
+  sub: null
+  confidence: medium
+  evidence:
+  - 'AsCode(reason): 1-60 chars of a-z or _ else null; Of(reason, fallback)'
+  reason: Checks a reason reads as a snake_case code; a string helper.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.Standing
+  kind: domain-service
+  sub: null
+  confidence: medium
+  evidence:
+  - Refusal(Lead, now) maps Dismissed/Lapsed/Expired status to a LeadRefusal
+  - 'calledBy: query-handler ReadLead'
+  reason: A small stateless rule deciding when a lead's standing refuses a read.
+  note: Small enough that a method on Lead would hold it; utility is not a fit as it takes domain types.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Application.SuggestAnswer
+  kind: dto
+  sub: outcome
+  confidence: medium
+  evidence:
+  - record SuggestAnswer(Outcome, Suggestions); Not (factory)
+  - 'usedBy: returned by domain-service SuggestAddresses'
+  reason: The answer address suggestions return.
+  note: Returned by a domain service, which points toward value-object.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Domain.LeadEvent
+  kind: domain-event
+  sub: persisted
+  confidence: medium
+  evidence:
+  - private setters; created only by Of(leadId, type, by, at, data)
+  - At, By (Actor), Type (LeadEventType), Data; maps to tbl:leads.lead_events
+  - 'usedBy: field of aggregate-root Lead; returned by repository ILeads'
+  reason: An immutable record of something that happened to a lead (who, when, what), created once and listed under the lead.
+  note: The rules gave aggregate-root because it has an Id and a table; nothing in the packet changes it after creation.
+  escalate: true
+  question: 'LeadEvent is created once (who, when, type, data), never changed, kept in leads.lead_events and listed on the
+    Lead: is it a domain event (a lead''s history entry), or an entity of the Lead aggregate that the business treats as a
+    thing in its own right?'
+  status: draft
+- id: type:T:Leads.Infrastructure.Persistence.LeadDetailsJson
+  kind: mapper
+  sub: persistence
+  confidence: high
+  evidence:
+  - JsonSerializerOptions snake_case; Read, Write, ReadWaitlist (mapper)
+  - 'calledBy: unit-of-work LeadsDbContext'
+  reason: Converts a lead's details to and from their stored JSON for the DbContext.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Infrastructure.Persistence.LeadDetailsJson.QuoteJson
+  kind: persistence-model
+  sub: json
+  confidence: medium
+  evidence:
+  - private record QuoteJson(PerVisitCents, Frequency, QuotedAt, Charged); Of, ToQuote (mapper)
+  - 'usedBy: field of MaintenanceJson'
+  reason: The stored JSON shape of a quote inside a lead's details column.
+  note: Part of LeadDetailsJson's contract; it is a JSON document shape, not a table row.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Infrastructure.Persistence.LeadDetailsJson.QuoteNoticeJson
+  kind: persistence-model
+  sub: json
+  confidence: medium
+  evidence:
+  - private record QuoteNoticeJson(DueAt, EmailSentAt, TextSentAt, Tries, ...); Of, ToNotice (mapper)
+  - 'usedBy: field of MaintenanceJson'
+  reason: The stored JSON shape of a quote notice inside a lead's details column.
+  note: Part of LeadDetailsJson's contract; it is a JSON document shape, not a table row.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Infrastructure.Persistence.LeadProgressJson
+  kind: mapper
+  sub: persistence
+  confidence: high
+  evidence:
+  - Read, Write with snake_case options and SanitizerJson
+  - 'calledBy: unit-of-work LeadsDbContext'
+  reason: Converts a lead's progress to and from its stored JSON.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Infrastructure.Persistence.LeadProgressJson.SanitizerJson
+  kind: mapper
+  sub: persistence
+  confidence: medium
+  evidence:
+  - JsonConverter<Leads.Domain.Sanitizer>; reads legacy 'other' as NotSure
+  reason: Converts the Sanitizer enum to and from snake_case JSON, reading a retired name.
+  note: Part of LeadProgressJson's contract.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Infrastructure.Persistence.LeadsDbContext.Text
+  kind: utility
+  sub: null
+  confidence: high
+  evidence:
+  - Of<T>(enum) -> snake_case; To<T>(text) -> enum
+  reason: Enum-to-text helper for the DbContext.
+  note: Nested in LeadsDbContext; part of its parent's contract.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Infrastructure.Persistence.LegacyStatus
+  kind: mapper
+  sub: persistence
+  confidence: medium
+  evidence:
+  - Of(Lead) -> (Status, ClosedReason) via lead.Status(...) switch
+  - 'calledBy: unit-of-work LeadsDbContext'
+  reason: Builds the legacy status columns from a lead's status for storage.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Presentation.LeadsApiAuth
+  kind: driving-adapter
+  sub: middleware
+  confidence: medium
+  evidence:
+  - RequireKey(EndpointFilterInvocationContext, next); header X-Leads-Key, setting LeadsApi:Key
+  reason: An endpoint filter that refuses Leads API calls without the configured key.
+  note: It starts no work; it guards the entry points. Same shape as Host SharedSecretAuth.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Presentation.LeadsWire
+  kind: mapper
+  sub: wire
+  confidence: medium
+  evidence:
+  - Read, ReadOptional, Error, Ok, Created, Refused return IResult; Json snake_case
+  - 'calledBy: driving-adapters OnboardingWire, LeadsApi, OnboardingApi; Leads API entries'
+  reason: 'Wire helpers for the Leads endpoints: read request bodies and build HTTP results from use-case answers.'
+  note: Presentation helpers shared by driving adapters; driving-adapter is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Leads.Presentation.OfficeEvents
+  kind: mapper
+  sub: view
+  confidence: medium
+  evidence:
+  - nested record Shown(Label, Phase, Tone, Milestone, Line); Of, Card (policy)
+  - 'calledBy: driving-adapter OnboardingWire'
+  reason: Builds the office's display lines from lead events.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.AgreementForSource
+  kind: dto
+  sub: outcome
+  confidence: medium
+  evidence:
+  - abstract record with private ctor; nested On, Open, Waits; For (factory, policy)
+  - 'calledBy: driving-adapter ObserveTask'
+  reason: 'A closed set of answers to ''which agreement does this ION task go on'': on an agreement, open one, or wait.'
+  note: For decides between the cases, so part of it is a policy (domain-service reading).
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.IonInboxOutcome
+  kind: value-object
+  sub: null
+  confidence: medium
+  evidence:
+  - record IonInboxOutcome(Value, Code); Placed, Ignored, Waiting(code); Handled
+  - 'usedBy: parameter/returns of domain-service WaitingIonTasks'
+  reason: A typed outcome value (placed, waiting with a code, ignored), equal by value.
+  note: Close to an enumeration with a payload.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.Ports.LogTimes
+  kind: dto
+  sub: null
+  confidence: medium
+  evidence:
+  - record LogTimes(TimeOnly? In, TimeOnly? Out)
+  - 'usedBy: returned by port ILogs and adapter Logs'
+  reason: A log's times carried across Operations' ILogs port.
+  note: Immutable and equal by value, so value-object is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.Ports.Provenance
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - record Provenance(Actor, Causation); factories Office, Backfill, Ion
+  - 'usedBy: parameter of IAgreementRepository, IDomainEvents and commands'
+  reason: Who and what caused a change, as an immutable value.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.Ports.ScheduleCall
+  kind: dto
+  sub: null
+  confidence: medium
+  evidence:
+  - record ScheduleCall(AgreementId, WriteKey); For builds agreement:causation key
+  - 'usedBy: parameter of port IAgreementSchedule and adapter UnavailableAgreementSchedule'
+  reason: 'The call handed across the IAgreementSchedule port: which agreement and under which write key.'
+  note: Taken as a parameter, so command is the other reading; it is handed to a port, not an application service.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.Ports.SourceSpan
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - record SourceSpan(TaskId, AgreementId, Source, From, To); Covers, Overlaps
+  - src/Operations/Application/Ports/ITaskSources.cs:10
+  reason: An immutable span of days a source covers, with its own date logic; equal by value.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.RefusalCodes
+  kind: mapper
+  sub: null
+  confidence: high
+  evidence:
+  - Code(this Refusal) switch to snake_case codes; Words
+  - 'calledBy: visit and arrangement entries, driving-adapters'
+  reason: Turns refusal types into their wire codes; no decision.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.RoutingBatchResult
+  kind: dto
+  sub: result
+  confidence: high
+  evidence:
+  - record RoutingBatchResult(BatchId, Changes); AllLanded, Landed, Refused counts
+  - 'usedBy: returned by application-service ApplyRoutingChanges'
+  reason: 'What applying a routing batch returns: each change''s outcome and counts.'
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.RoutingChangeOutcome
+  kind: dto
+  sub: outcome
+  confidence: high
+  evidence:
+  - factories Landed, Refused, HalfApplied, NotAttempted, Interrupted
+  - 'usedBy: returned by application-service ApplyRoutingChanges'
+  reason: One routing change's outcome inside the batch result.
+  note: Part of RoutingBatchResult's shape.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.ScratchClock
+  kind: utility
+  sub: null
+  confidence: high
+  evidence:
+  - 'ScratchClock : TimeProvider; GetUtcNow from settable Today'
+  reason: A settable clock for replay runs; technical.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.SubmitResult
+  kind: dto
+  sub: outcome
+  confidence: high
+  evidence:
+  - record SubmitResult(RoutingBatchRow Batch, SubmitOutcome Outcome); Accepted, AlreadySubmitted
+  - 'usedBy: returned by domain-service RoutingBatchQueue'
+  reason: What submitting a routing batch answers.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.Timeline.ReadScheduleRequests
+  kind: query-handler
+  sub: null
+  confidence: high
+  evidence:
+  - NeedingOffice => requests.NeedingOffice(ct) over IScheduleRequestStore
+  - 'calledBy: entry GET {group}/agreements/schedule-requests'
+  reason: Answers which schedule requests need the office; reads only.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.Timeline.TimelineOutcome
+  kind: dto
+  sub: outcome
+  confidence: high
+  evidence:
+  - abstract record; nested Done(Agreement), NotFound, Refused(Code, Detail), IonUnavailable ...
+  - 'usedBy: returned by application-service AddExtraVisit, application-service Cancel, application-service ChangeTerms, application-service
+    CorrectStart ...'
+  reason: The closed set of outcomes the agreement timeline use cases return.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Application.UnplacedServiceBodies
+  kind: query-handler
+  sub: null
+  confidence: high
+  evidence:
+  - List => record.UnheldSinceAsync(today - 365 days)
+  - 'calledBy: entry GET {group}/maintenance/service-bodies/unplaced'
+  reason: Answers which service bodies no agreement holds; reads only.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Infrastructure.Persistence.TimelineJson
+  kind: mapper
+  sub: persistence
+  confidence: high
+  evidence:
+  - Write(TimelineTerms), ReadTerms(json), Write(ServedDay), ReadServedDay
+  - 'calledBy: repository-implementations AgreementRepository, VisitRepository, AccrualStore ...'
+  reason: Converts timeline terms and served days to and from their stored JSON.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Infrastructure.Persistence.TimelineJson.ServedDayWire
+  kind: persistence-model
+  sub: json
+  confidence: medium
+  evidence:
+  - private record ServedDayWire(Weekday, Cycle, Week, PriceCents, ...); Of, ToServedDay
+  reason: The stored JSON shape of a served day.
+  note: Part of TimelineJson's contract; a JSON document shape, not a table row.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Infrastructure.Persistence.TimelineJson.TermsWire
+  kind: persistence-model
+  sub: json
+  confidence: medium
+  evidence:
+  - private record TermsWire(ServedDays, MonthlyChargeCents, Materials, ...); Of, ToTerms
+  reason: The stored JSON shape of timeline terms.
+  note: Part of TimelineJson's contract; a JSON document shape, not a table row.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.BackfillRefusal
+  kind: dto
+  sub: outcome
+  confidence: medium
+  evidence:
+  - record BackfillRefusal(Code, Detail, Book, Index, Decision, Cause); codes NoAccount, NoServiceAddress ...
+  - 'usedBy: field of CustomerApplied'
+  reason: Why the backfill refused a customer, carried in the backfill's per-customer result.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.BackfillReport
+  kind: dto
+  sub: report
+  confidence: medium
+  evidence:
+  - record BackfillReport(Today, Customers, Agreements, GreenPool, ActiveToday, Months, Review, Failed); Of
+  - 'calledBy: entry backfill'
+  reason: The summary counts a backfill run prints; data built from customer books.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.BackfillRun
+  kind: application-service
+  sub: null
+  confidence: medium
+  evidence:
+  - BackfillRun(IIonHistory ion); Decide, DecideAndValue, Apply
+  - 'calledBy: entry backfill'
+  reason: 'Runs the backfill for many customers: reads ION history, decides each customer''s books, applies them.'
+  note: It sits in Presentation's ION ACL and is called by a CLI entry; the packet shows no repository save, so driving-adapter
+    or domain-service are partial readings.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.BookReader
+  kind: domain-service
+  sub: null
+  confidence: medium
+  evidence:
+  - BookReader(CustomerHistory, Origin?, DateOnly today); Agreement, Beside, Fits (policy)
+  - private enum Role { Green, Chain, Twin, AddedDays, Extra, Unplaced }
+  reason: Decides how a customer's ION task history folds into agreement books; heavy rule content, holds working state only
+    for one read.
+  note: It is the core of an ION anti-corruption translation, so mapper is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.BookTimeline
+  kind: value-object
+  sub: null
+  confidence: medium
+  evidence:
+  - record BookTimeline(CustomerId, Book, Offering, Opened, ...); ActiveOn, InForce, Fold
+  - 'usedBy: parameter of DryAccrual'
+  reason: An immutable folded timeline of one agreement book with date queries; no identity of its own.
+  note: Used only by the backfill; dto is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.CarterGo
+  kind: utility
+  sub: null
+  confidence: medium
+  evidence:
+  - Flag = "--carter-go"; Refused(args) returns the refusal unless the flag is given
+  - 'calledBy: entry backfill'
+  reason: A command-line guard that keeps the real backfill from running without an explicit go.
+  note: A guard on an entry point; driving-adapter is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.DryAccrual
+  kind: domain-service
+  sub: null
+  confidence: medium
+  evidence:
+  - Bills(CustomerBook, CustomerHistory, catalogue, billingPeriods) -> DryBill list; Due (policy)
+  reason: 'Computes the bills a backfilled book would produce, without saving: a stateless calculation.'
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.Failure
+  kind: utility
+  sub: null
+  confidence: high
+  evidence:
+  - 'Why(Exception): joins each inner exception''s type and message'
+  reason: Formats an exception chain; technical.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.Hindsight
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - Read(CustomerHistory, origin, today) => new BookReader(...).Read()
+  - BeforeHistory, Billed filter tasks; HistoryBegins 2022-01-01
+  reason: Builds a customer's books from ION history by handing it to BookReader after filtering.
+  note: Entry to an anti-corruption translation; the deciding is in BookReader.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.IBackfillAccounts
+  kind: port
+  sub: null
+  confidence: high
+  evidence:
+  - members AccountOf, Open, AddServiceAddress, IonCustomersOf
+  - 'usedBy: implemented by Host BackfillAccounts; injected into driving-adapters BackfillDoors, MonthCheck'
+  reason: Operations' interface for what the backfill asks of Accounts; implemented outside the module.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.IBackfillVisits
+  kind: port
+  sub: null
+  confidence: high
+  evidence:
+  - members Record, RecordMany, Relink, Clear
+  - 'usedBy: implemented by TimelineVisits; injected into BackfillDoors'
+  reason: Operations' interface for what the backfill asks for recording visits.
+  note: Its implementer TimelineVisits was given driving-adapter by the rules, which reads oddly for an implementer.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.IIonHistory
+  kind: port
+  sub: null
+  confidence: high
+  evidence:
+  - members Customers, TaskCustomers, Customer, Catalogue, Latest ... (GET /v2/customers, /v2/tasks)
+  - 'usedBy: implemented by IonHistory and SavedIonHistory; injected into BackfillRun, ChargeAgreements, MonthCheck'
+  reason: Operations' interface for what the backfill asks of ionservice's history.
+  note: Its implementer IonHistory was given driving-adapter by the rules, which reads oddly for an implementer.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.Origins
+  kind: mapper
+  sub: parser
+  confidence: high
+  evidence:
+  - 'Parse(json): acquisitions and customers -> Dictionary<string, Origin>'
+  - 'calledBy: entry backfill'
+  reason: Parses the acquisitions file into each customer's Origin.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.ReportComparison
+  kind: utility
+  sub: null
+  confidence: medium
+  evidence:
+  - Compare(BackfillReport run, string reportJson) -> MonthDifference list
+  - 'calledBy: entry backfill'
+  reason: Compares a backfill run's monthly counts with another report's, listing differences.
+  note: A reconciliation check over module shapes; it fits no kind cleanly.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.SavedIonHistory
+  kind: adapter
+  sub: decorator
+  confidence: medium
+  evidence:
+  - implements IIonHistory; wraps IIonHistory inner and a folder
+  - Customer (policy) reads a saved file or asks inner
+  reason: A caching decorator over the ION history port that saves and replays answers from a folder.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.TaskTerms
+  kind: value-object
+  sub: null
+  confidence: medium
+  evidence:
+  - record TaskTerms(Task, Start, End, Spans, AddedDays, Scope, BodyIds, Served, Green); At, PriceAt, WeekdaysAt
+  - 'usedBy: parameter of BookReader'
+  reason: An immutable translation of one ION task's terms over its life, with date queries.
+  note: Its Id is the ION task's; it has no identity of its own here, and dto is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.TranslateTerms
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - Translate(TaskHistory, visits) -> TaskTerms; Terms, AddedOne, Same (policy)
+  reason: Translates an ION task's version history into TaskTerms.
+  note: Part of the ION anti-corruption layer in Presentation; domain-service is the other reading because it decides as it
+    translates.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Backfill.VisitWindow
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - record VisitWindow(From, Before, VisitsOnly); All, PassA, PassB; Holds(day)
+  reason: An immutable date window with its own membership test.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.Interpreter.Tracked
+  kind: dto
+  sub: working-state
+  confidence: medium
+  evidence:
+  - private class Tracked(id, span, open, terms, activities, no) with settable properties; Of(AgreementTask, SourceSpan)
+  - 'usedBy: returned by driving-adapter Interpreter'
+  reason: Working state the Interpreter keeps per agreement task while it interprets ION events.
+  note: Nested in Interpreter, part of its implementation; mutable with an Id, so entity is a partial reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.IonEvents
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - LiveFrom = 1_000_000_000; Task(IonEvent), Customer(IonEvent) return the id an event names
+  - 'calledBy: driving-adapter Gathering, adapter IonTaskFeed'
+  reason: Reads which ION task or customer a live event names.
+  note: LiveFrom is a rule (below it is backfilled history).
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.IonInvoiceType
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - Of(invoiceType) -> Charging; CadenceOf, TaskOf (policy)
+  - 'calledBy: driving-adapters ChargingFromIon, ScheduleTranslation, BackfillDoors, ChargeAgreements'
+  reason: Translates ION invoice type names into Operations' charging terms.
+  note: Part of the ION anti-corruption layer in Presentation; domain-service is the other reading because it decides as it
+    translates.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.LogsCheck
+  kind: driving-adapter
+  sub: check
+  confidence: medium
+  evidence:
+  - 'Run(IServiceProvider, sample): resolves IIonLogReads, OperationsDbContext, BulkLogs; Differences'
+  - 'calledBy: entry backfill'
+  reason: A check run from the backfill command that samples logs and compares ionservice with the operations store.
+  note: It resolves its own services from the container; utility is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.OpeningTerms
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - For(TaskObservation, activities, TaskTerms, bodies) -> TimelineTerms?
+  - 'calledBy: driving-adapter ObserveTask'
+  reason: Builds an agreement's opening terms from an observed ION task.
+  note: Part of the ION anti-corruption layer in Presentation; domain-service is the other reading because it decides as it
+    translates.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.IonAcl.ScheduleTranslation.Group
+  kind: value-object
+  sub: null
+  confidence: high
+  evidence:
+  - record Group(Cycle, Days, Pricing, Scopes); Same, SharesWeekday, FallsOn
+  reason: An immutable group of served days with comparisons.
+  note: Nested in ScheduleTranslation; part of its parent's contract.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Operations.Presentation.RoutingBatchFilter
+  kind: driving-adapter
+  sub: middleware
+  confidence: medium
+  evidence:
+  - implements IEndpointFilter; MostChangesPerBatch = 100; problems when a batch is empty
+  reason: An endpoint filter that validates a routing batch request before the handler runs.
+  note: It starts no work; it guards an entry point.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Qbo.Mirror.QboDbContextFactory
+  kind: composition-root
+  sub: design-time
+  confidence: medium
+  evidence:
+  - implements IDesignTimeDbContextFactory<QboDbContext>
+  reason: Builds the DbContext for EF design-time tooling (migrations); wiring, no runtime behaviour.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Qbo.Service.QboCustomerCreation
+  kind: adapter
+  sub: null
+  confidence: medium
+  evidence:
+  - Create(QboServiceClient, NewCustomer, ...) adopts by email or creates via qboservice; NameTaken = 6240
+  - 'calledBy: adapters QboCustomerPublisher, QboCustomerUpdates'
+  reason: The create-or-adopt step of publishing a customer to QuickBooks through qboservice, shared by two adapters.
+  note: A static helper of adapters rather than one implementing a port.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Qbo.Service.QboCustomerTranslator
+  kind: mapper
+  sub: translator
+  confidence: medium
+  evidence:
+  - Translate, Patch, Emails (policy); EmailRoom = 100, PhoneRoom = 3; record Translation(Body, LeftOut)
+  reason: Translates a customer into a QuickBooks customer body, naming what did not fit.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Qbo.Service.QboCustomerWrites
+  kind: adapter
+  sub: null
+  confidence: medium
+  evidence:
+  - QboCustomerWrites(QboServiceClient qbo, ...); ServiceAddressChanged writes ShipAddr; Update
+  - 'usedBy: injected into adapter QboCustomerPublisher'
+  reason: Writes customer changes to QuickBooks through qboservice.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Qbo.Service.QboServiceClient
+  kind: adapter
+  sub: gateway
+  confidence: medium
+  evidence:
+  - QboServiceClient(IHttpClientFactory, QboServiceOptions); CustomersByEmail, CustomerSearch, Save, Items ...
+  - 'usedBy: injected into adapters DepositDoor, QboPortalCustomer, QboCustomerPublisher ...'
+  reason: The HTTP client for qboservice that every Qbo adapter calls.
+  note: Implements no port in the packet.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Qbo.Service.QboShapes
+  kind: mapper
+  sub: null
+  confidence: medium
+  evidence:
+  - Cents, Text, Number, Each read JsonElement; Customer, Holds, PaidFrom (policy)
+  - 'calledBy: adapters QboServiceInvoices, QboServiceCredits, QboServiceLateFees ...'
+  reason: Reads and builds QuickBooks JSON shapes for the Qbo adapters.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Qbo.Service.QboWrites
+  kind: utility
+  sub: null
+  confidence: medium
+  evidence:
+  - extension Save/Send on QboServiceClient; Stale = 5010; translates idempotency_mismatch refusals
+  - 'calledBy: adapters QboServiceInvoices, QboServiceCredits ...'
+  reason: Write helpers over the qboservice client that turn its refusals into named errors.
+  note: Part of the adapters' plumbing; adapter is the other reading.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Qbo.Sync.IQboInterimSeed
+  kind: port
+  sub: null
+  confidence: medium
+  evidence:
+  - member Run -> QboSyncReport
+  - 'usedBy: implemented by InterimSeed; calledBy entry qbo-seed-interim'
+  reason: The Qbo module's interface for the interim seed run.
+  note: An interface the Qbo module offers for a CLI entry, not one it owns for what it asks; port is the nearest kind.
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Qbo.Sync.InterimSeed
+  kind: none
+  sub: null
+  confidence: medium
+  evidence:
+  - implements IQboInterimSeed; Run opens the qbo DbContext connection and reads source rows by SQL
+  - 'calledBy: entry qbo-seed-interim'
+  reason: 'A one-off data seeding job: reads rows from a source by SQL and inserts them into the qbo mirror.'
+  note: null
+  escalate: true
+  question: 'InterimSeed copies rows into the qbo mirror once, run from the qbo-seed-interim command: should one-off seed/backfill
+    jobs get their own kind (data migration), or be read as a repository-implementation?'
+  status: draft
+- id: type:T:Support.Infrastructure.Persistence.SupportDbContextFactory
+  kind: composition-root
+  sub: design-time
+  confidence: medium
+  evidence:
+  - implements IDesignTimeDbContextFactory<SupportDbContext>
+  reason: Builds the DbContext for EF design-time tooling (migrations); wiring, no runtime behaviour.
+  note: null
+  escalate: false
+  question: null
+  status: draft
+- id: type:T:Support.Infrastructure.Persistence.TicketConfiguration
+  kind: mapper
+  sub: orm-mapping
+  confidence: medium
+  evidence:
+  - implements IEntityTypeConfiguration<Ticket>; ToTable("tickets"), HasConversion(TicketId)
+  reason: EF mapping metadata from the Ticket entity to the tickets table.
+  note: Fowler's metadata mapping; it is configuration of the unit-of-work, so configuration or unit-of-work are other readings.
+  escalate: false
+  question: null
+  status: draft
+---
+rule_suggestions:
+- pattern: Class implements Microsoft.EntityFrameworkCore.Design.IDesignTimeDbContextFactory<TContext>; one member CreateDbContext;
+    no usedBy
+  kind: composition-root
+  sub: design-time
+  examples:
+  - type:T:Accounts.Infrastructure.Persistence.AccountsDbContextFactory
+  - type:T:Billing.Infrastructure.Persistence.RevenueDbContextFactory
+  - type:T:Dosing.Infrastructure.Persistence.DosingDbContextFactory
+  - type:T:Ion.Mirror.IonDbContextFactory
+  - type:T:Qbo.Mirror.QboDbContextFactory
+  - type:T:Support.Infrastructure.Persistence.SupportDbContextFactory
+  condition: interfaces contains 'IDesignTimeDbContextFactory<TContext>'
+- pattern: Abstract record with a private constructor whose nested sealed records inherit it, returned by application services
+    or domain services
+  kind: dto
+  sub: outcome
+  examples:
+  - type:T:Accounts.Application.Contacts.ContactPointChange
+  - type:T:Operations.Application.AgreementForSource
+  - type:T:Operations.Application.Timeline.TimelineOutcome
+  condition: typeKind == record and source starts 'public abstract record' with 'private <Name>() { }' and usedBy has relation
+    inherits from nested records and usedBy has sub returns by application-service or domain-service
+- pattern: Record named *Answer, *Result or *Outcome with factory members, returned by application services, domain services
+    or ports
+  kind: dto
+  sub: outcome
+  examples:
+  - type:T:Leads.Application.OfficeAnswer
+  - type:T:Leads.Application.OnboardingAnswer
+  - type:T:Leads.Application.Ports.AccountOpeningAnswer
+  - type:T:Leads.Application.Ports.CodeSend
+  - type:T:Leads.Application.SuggestAnswer
+  - type:T:Operations.Application.RoutingBatchResult
+  - type:T:Operations.Application.RoutingChangeOutcome
+  - type:T:Operations.Application.SubmitResult
+  condition: typeKind == record and name matches /(Answer|Result|Outcome)$/ and every usedBy with sub returns has byKind in
+    {application-service, domain-service, port, adapter}
+- pattern: Static class whose only methods switch an enum or refusal to display text or a code
+  kind: mapper
+  sub: null
+  examples:
+  - type:T:Billing.Application.Disputes.DeclineReasonText
+  - type:T:Billing.Application.Disputes.DisputeReasonText
+  - type:T:Operations.Application.RefusalCodes
+  condition: typeKind == class and static and all members have roles [query] and source body is a switch expression returning
+    string literals
+- pattern: Interface in a module root/Mirror/Sync folder implemented by exactly one class of the same module and used by other
+    modules' adapters or by entry:* callers
+  kind: port
+  sub: provided
+  examples:
+  - type:T:Ion.Customers.IIonCustomerSync
+  - type:T:Ion.Mirror.IIonCustomerRereads
+  - type:T:Ion.Mirror.IIonItemSync
+  - type:T:Ion.Mirror.IIonLogSync
+  - type:T:Ion.Mirror.IIonRawProbe
+  - type:T:Ion.Mirror.IIonRereadTriggers
+  - type:T:Ion.Mirror.IIonTaskSync
+  - type:T:Ion.Mirror.IIonTransactionSync
+  - type:T:Ion.Mirror.IIonWorkOrderSync
+  - type:T:Ion.ServiceBodies.IIonServiceBodies
+  - type:T:Ion.ServiceLogs.IIonLogs
+  - type:T:Ion.Tasks.IIonTasks
+  - type:T:Ion.Writes.IIonCustomers
+  - type:T:Ion.Writes.IIonWritesNow
+  - type:T:Qbo.Sync.IQboInterimSeed
+  condition: typeKind == interface and layer in {ModuleRoot, Mirror, Sync} and count(usedBy relation implements) == 1 and
+    (usedBy byKind adapter or calledBy starts 'entry:')
+- pattern: Class that implements a module interface and constructs or is injected with IonSession / QboServiceClient / HttpClient
+    to read or write an outside system
+  kind: adapter
+  sub: null
+  examples:
+  - type:T:Ion.Customers.CustomerSync
+  - type:T:Ion.Mirror.IonRawProbe
+  - type:T:Ion.Mirror.ItemSync
+  - type:T:Ion.Mirror.LogSync
+  - type:T:Ion.Mirror.TaskSync
+  - type:T:Ion.Mirror.TransactionSync
+  - type:T:Ion.Mirror.WorkOrderSync
+  - type:T:Ion.ServiceBodies.IonServiceBodies
+  - type:T:Ion.ServiceLogs.IonLogs
+  - type:T:Ion.Tasks.IonTasks
+  - type:T:Ion.Writes.IonServiceWrites
+  condition: interfaces non-empty and (source contains 'new IonSession(' or constructor takes IonSession, QboServiceClient
+    or HttpClient)
+- pattern: Host-layer class called only by entry:* (CLI commands, workers)
+  kind: driving-adapter
+  sub: null
+  examples:
+  - type:T:Host.AccrueVisit
+  - type:T:Host.AgreementRebuild
+  - type:T:Host.AgreementReplay
+  - type:T:Host.BillingAgreementEndsBackfill
+  - type:T:Host.ObserveTasks
+  condition: layer == Host and typeKind == class and calledBy non-empty and every calledBy byName starts 'entry:' or is the
+    type itself
+- pattern: HTTP middleware or endpoint filter (RequestDelegate next, IEndpointFilter, EndpointFilterInvocationContext)
+  kind: driving-adapter
+  sub: middleware
+  examples:
+  - type:T:Host.SharedSecretAuth
+  - type:T:Leads.Presentation.LeadsApiAuth
+  - type:T:Operations.Presentation.RoutingBatchFilter
+  condition: interfaces contains 'IEndpointFilter' or constructor takes RequestDelegate or a member takes EndpointFilterInvocationContext
+- pattern: Private nested *Json / *Wire record inside a static JSON persistence class, with Of (factory) and To* (mapper)
+  kind: persistence-model
+  sub: json
+  examples:
+  - type:T:Leads.Infrastructure.Persistence.LeadDetailsJson.QuoteJson
+  - type:T:Leads.Infrastructure.Persistence.LeadDetailsJson.QuoteNoticeJson
+  - type:T:Operations.Infrastructure.Persistence.TimelineJson.ServedDayWire
+  - type:T:Operations.Infrastructure.Persistence.TimelineJson.TermsWire
+  condition: nestedIn set and parent name ends 'Json' and name ends 'Json' or 'Wire' and members include Of and a To* mapper
+- pattern: Records named *Shown or *View in Application, returned by query handlers, application services or domain services
+    as screen state
+  kind: read-model
+  sub: null
+  examples:
+  - type:T:Leads.Application.AccountShown
+  - type:T:Leads.Application.ContactShown
+  - type:T:Leads.Application.LeadView
+  - type:T:Leads.Application.MethodShown
+  - type:T:Leads.Application.OnboardingView
+  condition: layer == Application and typeKind == record and name matches /(Shown|View)$/
+- pattern: Class deriving from JsonConverter<T>
+  kind: utility
+  sub: null
+  examples:
+  - type:T:Ion.Writes.WriteIdConverter
+  - type:T:IonService.Infrastructure.WriteIdConverter
+  - type:T:Leads.Infrastructure.Persistence.LeadProgressJson.SanitizerJson
+  condition: baseType starts 'System.Text.Json.Serialization.JsonConverter'; when T is a Domain type, mapper sub persistence
+    instead
+- pattern: 'Time helpers: static class holding TimeZoneInfo America/New_York, or a class deriving from TimeProvider'
+  kind: utility
+  sub: null
+  examples:
+  - type:T:Accounts.Infrastructure.Eastern
+  - type:T:Ion.EasternClock
+  - type:T:Operations.Application.ScratchClock
+  condition: source contains 'FindSystemTimeZoneById("America/New_York")' with no domain types in signatures, or baseType
+    == System.TimeProvider
+- pattern: Records that implement a Domain marker event interface (IDomainEvent, IAccountEvent) were classified value-object
+    by the rules
+  kind: domain-event
+  sub: null
+  examples:
+  - type:T:Accounts.Domain.IAccountEvent
+  - type:T:Billing.Domain.Abstractions.IDomainEvent
+  condition: interfaces contains a Domain interface whose name matches /I\w*Event$/; seen on AgreementEnded, AutopayChanged,
+    BillIssuedDomainEvent, AccountOpened, ServiceAddressAdded and others in these packets' usedBy

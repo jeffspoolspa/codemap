@@ -1,0 +1,67 @@
+# codemap schematic: the symbol library and the rules every sheet is drawn by.
+# The renderer (tools/mapper.views/schematic.js) reads these rules; change a rule here and every sheet follows.
+# Borrowed from electrical schematic practice (IEEE 315 / IEC 60617 conventions): fixed symbols with pins on fixed
+# sides, signal left to right, shared supplies as rails and net labels instead of wires, off-sheet connectors,
+# orthogonal wiring, hierarchical sheets.
+
+version: 1
+
+# ------------------------------------------------------------------ sheets
+sheets:
+  top:
+    shows: stations of the line, the registry and clock as rails, gateways as off-sheet flags, workshops as loose blocks
+    layout: layered, left to right in the line order from the factory reading (factory.yaml line.order)
+    opens: a station's own sheet, a gateway's sheet, a use-case sheet
+  station:
+    shows: one module as a frame; its machines inside; its doors as pins on the left edge; its partners as pins on
+      the frame (receives on the left, sends on the right); its storerooms as pins on the bottom edge; rails on top
+    layout: layered, left to right from doors to partners
+  usecase:
+    shows: one machine's trace; the door(s) that start it, every machine it reaches in any module (each module a
+      frame), the conveyors it crosses (port name on the wire), the tables it reads and writes, the outside systems
+    layout: layered, left to right in call order; modules as nested frames
+    picker: grouped by station, one entry per machine in factory.yaml
+  every-class:
+    shows: the lane view of every class in a module (map.html drawModule); the microscope level
+
+# ------------------------------------------------------------------ symbols
+# shape: how it is drawn. pins: which side each kind of connection leaves from.
+symbols:
+  station:    {shape: rectangle, frame: solid 1.5, title: top-left, plate: under title, pins: {receives: west, sends: east, rails: north, storage: south}}
+  machine:    {shape: rectangle, frame: solid 1, title: top-left, body: its command classes as chips, pins: {receives: west, sends: east, storage: south}}
+  gateway:    {shape: rectangle with a double outer edge on the east side (an isolation barrier: inside world | outside world), pins: {inside: west, outside: east}}
+  registry:   {shape: rail, drawn: horizontal line across the top of the sheet, tap: dot on the rail and a vertical stub to the part's north pin}
+  clock:      {shape: rail, drawn: dashed amber line under the registry rail, tap: same as registry}
+  workshop:   {shape: rectangle, frame: dashed, pins: {doors: west, storage: south}}
+  storeroom:  {shape: cylinder, owned: solid outline, read-only (another module's schema): dashed outline}
+  outside:    {shape: pentagon flag pointing out of the sheet, text: the system's name}
+  door:       {shape: pin with an inward arrow on the west edge, grouped: one pin per group of routes / commands / workers}
+  sheet-pin:  {shape: small square on a frame edge, text: the partner module and the goods}
+  wire:       {shape: orthogonal line, arrow: in the direction goods move, label: goods name (reading) or port name (fact)}
+  bus:        {shape: thick orthogonal line, text: count of wires it carries}
+
+# ------------------------------------------------------------------ when a connection is a wire, a rail, a flag or a bus
+connections:
+  rail: a module that three or more other parts connect to, and that hands no work back on this sheet, is a rail
+    (the registry, the clock). Each part that uses it gets a tap, never a wire.
+  flag: a connection to a part that is not on this sheet (a gateway on the top sheet, a partner module on a station
+    sheet) is an off-sheet flag or sheet pin with the part's name. Clicking it opens that part's sheet.
+  wire: every other connection between two parts on the same sheet.
+  bus: when four or more wires run between the same two parts, they merge into one bus with a count.
+  never: a diagonal line; a wire through a symbol; a wire for something a rail or flag already shows.
+
+# ------------------------------------------------------------------ arrangement
+arrangement:
+  direction: left to right (signal flow). Doors on the far left, outside systems and storerooms at the edges.
+  layers: parts that start work are in the first layer; each part sits one layer right of what calls it
+  ports: fixed side per pin type (see symbols); order of pins on a side follows the order of the parts they reach
+  routing: orthogonal, in channels between layers; crossings minimised by the layout engine (ELK layered,
+    LAYER_SWEEP crossing minimisation, NETWORK_SIMPLEX placement)
+  spacing: 40 between parts in a layer, 70 between layers, 12 between wires in a channel
+  frames: a module on a use-case sheet is a frame holding its machines; frames do not overlap
+  determinism: the same map files and these rules give the same sheet
+
+# ------------------------------------------------------------------ what is fact, what is reading
+provenance:
+  facts: every part, pin, wire, rail tap, table, outside system, door, and the direction of every wire
+  reading: station plates, machine names and grouping, goods names, line order (all from factory.yaml, status draft)

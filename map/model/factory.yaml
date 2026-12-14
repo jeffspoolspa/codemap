@@ -1,0 +1,934 @@
+modules:
+  Accounts:
+    role: registry
+    plate: keeps the customer, contact and address record
+    purpose: Holds the shared record of customer accounts, contacts and service addresses (storage accounts.accounts, accounts.contacts,
+      accounts.service_addresses) that Operations, Leads and Billing pull from; it opens accounts from QuickBooks and places
+      addresses with Google (outside GooglePlaces, GoogleGeocoder).
+    evidence:
+    - 'storage: accounts.* (accounts.accounts, accounts.contacts, accounts.identities, accounts.change_ledger)'
+    - 'conveyors pulled from it: Operations->Accounts, Leads->Accounts, Billing->Accounts'
+    - it also pulls from Qbo, IonService, Ion and Operations (Accounts->Qbo, Accounts->IonService, Accounts->Ion, Accounts->Operations)
+    - 'outside: GoogleGeocoder, GooglePlaces'
+    - 'commands: AccountOpeningFromQuickBooks, PlaceServiceAddress, NameContact'
+    confidence: medium
+    capabilities:
+    - name: open accounts from QuickBooks
+      summary: Opens and baselines accounts from QuickBooks customers, read through the Qbo gateway (port IQboCustomerReads).
+      commands:
+      - AccountOpeningFromQuickBooks
+      - QboCustomerReadsOrThrow
+      - QboCustomersAllOrThrow
+      - SourceBaseline
+      doors:
+      - POST {group}/accounts
+      - accounts-seed
+      - accounts-ledger-baseline
+      - accounts qbo customer updates
+    - name: keep account contacts
+      summary: Names contacts and moves and shows their email and phone points, including contacts taken from QuickBooks.
+      commands:
+      - ContactsFromQuickBooks
+      - MoveContactPoint
+      - NameContact
+      - SeeContactPoints
+      doors:
+      - POST {group}/accounts/{id:guid}/contacts
+    - name: place service addresses
+      summary: Places a service address and reads its state (storage accounts.service_addresses, accounts.geocode_cache).
+      commands:
+      - PlaceServiceAddress
+      - ReadServiceAddressState
+      doors:
+      - accounts-address-seed
+      - accounts-address-retry
+      - accounts-correct-address
+      - accounts-populate-addresses
+    - name: match customers at sign-in
+      summary: Finds the QuickBooks customer behind a person signing in.
+      commands:
+      - QuickBooksAtSignIn
+      doors: []
+  Billing:
+    role: station
+    plate: prices work, bills customers, collects payment
+    purpose: Turns the month's work into priced bills and invoices and collects on them (storage revenue.bills, revenue.invoices,
+      revenue.payment_methods, revenue.disputes); it runs the customer portal and pay links and charges cards through outside
+      CardVault.
+    evidence:
+    - 'commands: PriceMonth, IssueBills, SendInvoice, CollectInvoice, HandleDecline, OpenDispute'
+    - 68 commands, 121 decisions, storage revenue.* (33 tables)
+    - conveyors Billing->Qbo, Billing->Operations, Billing->Comms, Billing->Accounts; serves Operations->Billing and Leads->Billing
+    - 'outside: CardVault'
+    confidence: high
+    capabilities:
+    - name: price and close months
+      summary: Accrues and prices visits and work units for a month, attaches orphaned visits, judges holds and attests and
+        closes the period.
+      commands:
+      - AccrueWorkHandler
+      - AccrueWorkQuery
+      - AgreementIonTask
+      - AttachOrphanedVisits
+      - ComparePricing
+      - PriceMonth
+      - PriceVisit
+      - UnbilledWorkHandler
+      - UnbilledWorkQuery
+      - CodeCount
+      - RecognizeEngagementsQuery
+      - AttestMonth
+      - ClosePeriod
+      - ReopenIncomplete
+      - AcceptUninvoiceable
+      - JudgeHolds
+      doors:
+      - revenue-accrue
+      - revenue-attach-orphans
+      - revenue-price-compare
+      - revenue-recognize
+      - revenue-attest
+      - revenue-reopen
+      - revenue-accept-uninvoiceable
+      - revenue-holds
+      - close-month
+    - name: issue and send invoices
+      summary: Drafts, issues, revises, discounts, notes and sends bills and invoices, applying credits and asking QuickBooks
+        for the invoice (QboInvoiceRequest).
+      commands:
+      - DraftInvoice
+      - IssueInvoice
+      - IssueBills
+      - ReviseBills
+      - SendInvoice
+      - AdvanceInvoice
+      - DrainInvoices
+      - ApplyCredits
+      - CreditedLine
+      - QboInvoiceRequest
+      - NoteBill
+      - DiscountBill
+      - SetDiscount
+      doors:
+      - revenue-draft
+      - revenue-issue
+      - issue
+      - bill-issue
+      - invoice-revise
+      - invoice-send
+      - invoice-advance
+      - invoice-drain
+      - invoice-credits
+      - bill-memo
+      - bill-discount
+      - bill-discount-remove
+      - discount-add
+      - discount-end
+    - name: collect payments and autopay
+      summary: Keeps payment methods and autopay, collects invoices, handles declined cards and works past-due balances.
+      commands:
+      - CollectInvoice
+      - AccountAutopay
+      - SetAutopay
+      - ChooseDefaultMethod
+      - OpenCardForm
+      - RefreshAccountWallets
+      - RefreshPaymentMethods
+      - RemovePaymentMethod
+      - AutopayScheduledNotice
+      - CompleteAutopayWithdrawals
+      - HandleDecline
+      - DeclineNotice
+      - SettleWithNewMethod
+      - WorkPastDue
+      - FollowUp
+      - MethodSavedNotice
+      doors:
+      - GET {group}/billing/accounts/{accountId:guid}/autopay
+      - POST {group}/billing/accounts/{accountId:guid}/payment-methods/card-form
+      - POST {group}/billing/accounts/{accountId:guid}/payment-methods/refresh
+      - POST {group}/billing/accounts/{accountId:guid}/payment-methods/{methodId:guid}/default
+      - POST {group}/billing/accounts/{accountId:guid}/payment-methods/{methodId:guid}/remove
+      - POST {group}/billing/agreements/{id:guid}/autopay
+      - POST {group}/billing/past-due
+      - GET {group}/pay/{token}
+      - POST {group}/pay/{token}/settle
+      - autopay-card
+      - autopay-cards
+      - autopay-delay
+      - autopay-enrol
+      - autopay-notice
+      - autopay-withdraw
+      - card-deactivate|card-reactivate
+      - card-unlink
+      - declines-handle
+      - past-due
+      - pay-link
+      - revenue-refresh-cards
+    - name: run the customer portal
+      summary: Signs customers in by code and shows them their overview, invoices and saved methods, and takes balance payments.
+      commands:
+      - BillingOverview
+      - InvoiceDetail
+      - InvoiceHistory
+      - ManageMethods
+      - MethodChanges
+      - PayBalance
+      - PortalUsage
+      - SendSignInCode
+      - SignInAttempts
+      - SignInNotice
+      - SignInTextNotice
+      doors:
+      - GET {group}/portal
+      - GET {group}/portal-api/v1/overview
+      - GET {group}/portal-api/v1/invoices
+      - GET {group}/portal-api/v1/invoices/{id}
+      - GET {group}/portal/invoices
+      - GET {group}/portal/invoices/{id}
+      - GET {group}/portal/methods
+      - POST {group}/portal-api/v1/methods
+      - PUT {group}/portal-api/v1/methods
+      - POST {group}/portal/methods
+      - POST {group}/portal-api/v1/payments
+      - POST {group}/portal/pay
+      - POST {group}/portal-api/v1/sign-in
+      - POST {group}/portal-api/v1/sign-in/code
+      - POST {group}/portal/sign-in
+      - POST {group}/portal/code
+      - portal-activity
+      - portal-preview
+    - name: keep billing agreements
+      summary: Starts, holds and ends billing agreements from the field agreements Operations supplies and reads the final
+        collection.
+      commands:
+      - BillingOnboarding
+      - EndAgreement
+      - FieldAgreement
+      - FinalCollectionRead
+      - HoldFieldAgreement
+      - PlanSummary
+      - HoldProtectionNotice
+      doors:
+      - agreement-start
+      - agreement-terms
+      - terms-decide
+      - terms-decisions
+    - name: settle billing disputes
+      summary: Opens disputes customers file against invoices, decides them line by line and notifies the customer.
+      commands:
+      - OpenDispute
+      - DecideDispute
+      - LineDecision
+      - DisputeNotice
+      - DisputeDecisionNotice
+      doors:
+      - GET {group}/billing/disputes
+      - GET {group}/billing/disputes/{filingId:guid}
+      - POST {group}/billing/disputes/{filingId:guid}/decision
+      - POST {group}/billing/disputes/{filingId:guid}/refunded
+      - POST {group}/portal-api/v1/invoices/{id}/disputes
+      - POST {group}/portal/invoices/{id}/disputes
+  Comms:
+    role: gateway
+    plate: sends customer emails and texts
+    purpose: Sends email through outside ResendEmail and text messages through outside RingCentralSms for Leads, Billing and
+      Operations, keeping each message and its templates (storage comms.messages, comms.templates).
+    evidence:
+    - 'outside: ResendEmail, RingCentralSms'
+    - 'conveyors into it: Leads->Comms, Billing->Comms (port IBillingNotices), Operations->Comms (port IDecisions)'
+    - 'commands: EmailMessage, SmsMessage, TemplatedEmail, TemplatedSms'
+    - owns no conveyors
+    confidence: medium
+    capabilities:
+    - name: send emails and texts
+      summary: Sends a composed email through Resend or a text through RingCentral and records it.
+      commands:
+      - EmailMessage
+      - SmsMessage
+      doors: []
+    - name: send from templates
+      summary: Keeps, previews and publishes message templates and sends templated email and text.
+      commands:
+      - TemplatedEmail
+      - TemplatedSms
+      doors:
+      - GET {group}/comms/templates/{key}
+      - POST {group}/comms/templates/
+      - PUT {group}/comms/templates/{id:guid}
+      - POST {group}/comms/templates/{id:guid}/preview
+      - POST {group}/comms/templates/{id:guid}/publish
+  Dosing:
+    role: workshop
+    plate: recommends pool chemical doses
+    purpose: Recommends chemical doses for a pool from one door and logs each recommendation (storage dosing.product, dosing.recommendation_log),
+      with no conveyors to other modules.
+    evidence:
+    - 'door: POST {group}/maintenance/dosing/recommendations'
+    - 'command: DosingLogEntry'
+    - 'storage: dosing.advisory, dosing.product, dosing.recommendation_log'
+    - no conveyors in or out
+    - 32 decisions
+    confidence: high
+    capabilities:
+    - name: recommend chemical doses
+      summary: Works out dosing recommendations and logs them.
+      commands:
+      - DosingLogEntry
+      doors:
+      - POST {group}/maintenance/dosing/recommendations
+  Host:
+    role: wiring
+    plate: connects all the modules
+    purpose: Holds the composition root; its adapters (44) implement the ports that make up the conveyors, and it carries
+      the command-line doors and the health and technicians endpoints.
+    evidence:
+    - 'wiring: Host'
+    - 'kinds: adapter 44, composition-root 3'
+    - 'doors: GET /health, GET /technicians, cli accounts-*, revenue-*, ion-*'
+    - 'outside: AirtableOfficeTickets'
+    confidence: high
+  Hosting:
+    role: clock
+    plate: wakes scheduled background work
+    purpose: Wakes the scheduled work of Accounts, Ion, Leads and Operations (clockWakes) through its Asleep and Sweeper background
+      doors; it has no storage.
+    evidence:
+    - 'clockWakes: Accounts, Ion, Leads, Operations'
+    - 'doors: Asleep, Sweeper'
+    - 'storage: none'
+    confidence: high
+  Ion:
+    role: gateway
+    plate: copies and changes records in ION
+    purpose: 'Translates between the company and ION: background workers copy ION customers, items, logs, tasks and work orders
+      into the ion schema, and it implements Operations'' IArrangements, ILogs and IServiceBodies ports to read and write
+      ION (outside IonSession, IonServiceWrites).'
+    evidence:
+    - 'outside: IonSession, IonServiceWrites'
+    - 'storage: ion.* (ion.logs, ion.tasks, ion.customers, ion.items)'
+    - conveyor Operations->Ion ports IArrangements, ILogs, IServiceBodies via Ion.Adapters
+    - 0 commands
+    - 'doors: ion logs, ion customers, ion work orders, ion write watcher'
+    confidence: high
+    capabilities:
+    - name: copy ION records in
+      summary: Syncs ION customers, items, logs, tasks, transactions and work orders into the local ion tables.
+      commands: []
+      doors:
+      - ion customers
+      - ion items
+      - ion logs
+      - ion task census
+      - ion work orders
+      - LogBackfillWorker
+      - WorkOrderGrindWorker
+      - ion-customer-sync
+      - ion-item-sync
+      - ion-log-sync
+      - ion-task-sync
+      - ion-transaction-sync
+      - ion-wo-sync
+      - ion-wo-grind
+      - ion-task-census
+    - name: write schedules to ION
+      summary: Writes the arrangements and service bodies Operations asks for into ION and watches the writes land.
+      commands: []
+      doors:
+      - ion write watcher
+      - ion-post
+      - ion-create|ion-create-preview|ion-create-probe
+      - ion-preview
+      - ion-supersede
+    - name: reread service logs
+      summary: Serves service logs to Operations (port ILogs) and rereads logs on request.
+      commands: []
+      doors:
+      - ion log reread triggers
+      - GET {group}/ion/logs/rereads
+      - POST {group}/ion/logs/reread
+      - ion-log-recapture
+      - ion-log-day
+      - ion-log-customer
+  IonService:
+    role: gateway
+    plate: reads ION through ionservice
+    purpose: 'Translates between the company and ionservice (outside IonServiceClient): it implements Operations'' and Accounts''
+      read ports for ION customers, logs, tasks, items, invoices and the event feed.'
+    evidence:
+    - 'outside: IonServiceClient'
+    - 'conveyor Operations->IonService: 12 ports via IonService.Infrastructure'
+    - 'conveyor Accounts->IonService: IIonCustomerNames, IIonCustomerReads'
+    - no doors, no storage, 0 commands
+    confidence: high
+    capabilities:
+    - name: read ION records
+      summary: Reads ION customers, customer history, bodies, logs, tasks, items and invoices for Operations and Accounts.
+      commands: []
+      doors: []
+    - name: feed ION events
+      summary: Pages ION's event feed, reports cursors and passes task changes to Operations (IIonEventFeed, IIonCursorReport,
+        IIonTaskChanges).
+      commands: []
+      doors: []
+    - name: verify ION months
+      summary: Answers whether a month in ION checks out (IIonVerification).
+      commands: []
+      doors: []
+  Leads:
+    role: station
+    plate: turns inquiries into new customers
+    purpose: Takes in leads and waitlist requests, works them in the office, sends follow-ups and quotes, and runs onboarding
+      that opens the account, takes the deposit and starts maintenance (storage leads.leads, leads.follow_ups).
+    evidence:
+    - 'commands: NewLead, RequestQuote, ScheduleLead, OnboardingFlow, ConfirmPayment'
+    - 34 commands, 135 decisions, storage leads.*
+    - conveyors Leads->Accounts, Leads->Billing, Leads->Operations, Leads->Comms, Leads->Qbo, Leads->Ion
+    confidence: high
+    capabilities:
+    - name: take in leads
+      summary: Records a new lead or waitlist entry from the web or the office, with its address, contact and maintenance
+        request.
+      commands:
+      - NewLead
+      - OpenLead
+      - EnterOfficeLead
+      - JoinWaitlist
+      - WaitlistSwitches
+      - MaintenanceRequest
+      - SetAddress
+      - SetContact
+      - RequestQuote
+      - ReadMaintenanceMap
+      doors:
+      - POST {group}
+      - POST {group}/leads-api/v1/leads
+      - POST {group}/leads-api/v1/leads/waitlist
+      - POST {group}/waitlist
+      - PUT {group}/leads-api/v1/leads/{token}/address
+      - PUT {group}/leads-api/v1/leads/{token}/contact
+      - PUT {group}/leads-api/v1/leads/{token}/request
+    - name: work leads in office
+      summary: Lets the office list, read, schedule and act on leads, take a phone payment and set a pool's sanitizer.
+      commands:
+      - ListLeads
+      - ReadLead
+      - OfficeActions
+      - ScheduleLead
+      - CarrySchedule
+      - SetOfficeSanitizer
+      - TakePaymentByPhone
+      - TellOffice
+      doors:
+      - GET {group}/office/leads
+      - GET {group}/{id}
+      - POST {group}/{id}/schedule
+      - POST {group}/{id}/payment
+      - PUT {group}/{id}/bodies/{bodyId}/sanitizer
+    - name: follow up and quote
+      summary: Sends follow-ups and quote notices and records a lead accepting or saying not interested.
+      commands:
+      - SendFollowUp
+      - SendQuoteNotice
+      - AcceptQuote
+      - SayNotInterested
+      doors:
+      - leads follow-ups
+      - leads quote notices
+      - POST {group}/leads-api/v1/leads/{token}/not-interested
+    - name: onboard new customers
+      summary: Walks a won lead through verification, account details, contacts and deposit to an opened account.
+      commands:
+      - OpenOnboarding
+      - ReadOnboarding
+      - ResumeOnboarding
+      - OnboardingFlow
+      - VerifyOnboardingCode
+      - NotMe
+      - SaveDetails
+      - ChooseAccount
+      - AddAccountContact
+      - AccountChanges
+      - NewOnboardingAccount
+      - ConfirmPayment
+      doors:
+      - POST {group}/leads/{token}/onboarding
+      - POST {group}/leads/{token}/onboarding/code
+      - POST {group}/leads/{token}/onboarding/verify
+      - POST {group}/leads/{token}/onboarding/not-me
+      - POST {group}/leads/{token}/onboarding/details
+      - POST {group}/leads/{token}/onboarding/account
+      - POST {group}/leads/{token}/onboarding/contacts
+      - POST {group}/leads/{token}/onboarding/payment
+      - POST {group}/leads/{token}/onboarding/accept
+      - PUT {group}/leads/{token}/onboarding/account-name
+      - PUT {group}/leads/{token}/onboarding/billing-address
+      - leads onboarding finish
+  Operations:
+    role: station
+    plate: runs service agreements, schedules and visits
+    purpose: 'Runs the maintenance work: opens and changes service agreements over time, routes and schedules pools into ION,
+      keeps pool equipment records, records visits and logs, and assembles the bills Billing issues (storage operations.agreements,
+      operations.visits, operations.service_bodies, routing.batch, revenue.bills).'
+    evidence:
+    - 'commands: OpenAgreement, Pause, ChangeTerms, ApplyRoutingChanges, RecordVisit, AssembleBills'
+    - 72 commands, 247 decisions, storage operations.*, routing.*, revenue.bills
+    - conveyors Operations->Accounts, Operations->IonService, Operations->Billing, Operations->Ion, Operations->Comms; serves
+      Billing->Operations
+    confidence: high
+    capabilities:
+    - name: start service agreements
+      summary: Opens maintenance agreements, including ones observed in ION, and corrects when they start.
+      commands:
+      - OpenAgreement
+      - NewAgreement
+      - MaintenanceStart
+      - BeginMaintenance
+      - AgreementRules
+      - ObservedOpening
+      - CorrectStart
+      - CorrectStartAsk
+      doors:
+      - GET {group}/agreements
+      - GET {group}/agreements/{id:guid}
+      - PATCH {group}/agreements/{id:guid}/start
+      - agreement-show
+    - name: change agreements over time
+      summary: Pauses, holds, releases, cancels, reopens and re-prices an agreement on its timeline and tells Billing of ends.
+      commands:
+      - Cancel
+      - CancelAsk
+      - ChangeTerms
+      - ChangeTermsAsk
+      - CorrectTerms
+      - EndTerms
+      - EndTermsAsk
+      - Hold
+      - HoldAsk
+      - Pause
+      - PauseAsk
+      - Release
+      - ReleaseAsk
+      - Reopen
+      - ReopenAsk
+      - SetPauseReason
+      - SetPauseReasonAsk
+      - SetPricingPolicy
+      - SetPricingPolicyAsk
+      - SetReturnDate
+      - SetReturnDateAsk
+      - RevalueTermsChange
+      - AddExtraVisit
+      - AddExtraVisitAsk
+      - ReadTimeline
+      - TimelineDoor
+      - TellBillingOfEnds
+      - BillingAgreementAsk
+      doors:
+      - GET {group}/agreements/{id:guid}/timeline
+      - PATCH {group}/agreements/{id:guid}/holds/{from}
+      - PATCH {group}/agreements/{id:guid}/pauses/{from}
+      - PATCH {group}/agreements/{id:guid}/terms
+      - POST {group}/agreements/{id:guid}/cancel
+      - POST {group}/agreements/{id:guid}/extra-visits
+      - POST {group}/agreements/{id:guid}/holds
+      - POST {group}/agreements/{id:guid}/pauses
+      - POST {group}/agreements/{id:guid}/reopen
+      - PUT {group}/agreements/{id:guid}/pricing-policy
+      - agreement-cancel
+      - terms-correct
+      - billing told of ends
+    - name: route and schedule pools
+      summary: Applies routing changes to arrangements and sends, retries, resends or withdraws schedule requests to ION tasks.
+      commands:
+      - SendScheduleRequests
+      - ResendSchedule
+      - ResendScheduleAsk
+      - RetrySchedule
+      - RetryScheduleAsk
+      - WithdrawSchedule
+      - WithdrawScheduleAsk
+      - ApplyRoutingChanges
+      - Arrangements
+      - ReadArrangements
+      - BindArrangementSource
+      - MoveArrangementStart
+      - TaskChange
+      - IonTaskTried
+      - ClassifyTask
+      doors:
+      - GET {group}/agreements/schedule-requests
+      - POST {group}/agreements/{id:guid}/schedule-requests/{requestId:guid}/retry
+      - POST {group}/agreements/{id:guid}/schedule-requests/{requestId:guid}/withdraw
+      - schedule requests
+      - schedule-resend
+      - schedule-retry
+      - schedule-withdraw
+      - GET {group}/arrangements
+      - GET {group}/arrangements/{id:guid}
+      - PATCH {group}/arrangements/{id:guid}
+      - POST {group}/maintenance/routing/batches
+      - POST {group}/maintenance/routing/changes
+      - GET {group}/maintenance/routing/batches/{batchId:guid}
+      - RoutingDrainer
+      - GET {group}/tasks
+      - GET {group}/tasks/{taskId}
+      - GET {group}/tasks/{taskId}/changes
+      - observe-task
+    - name: keep pool equipment records
+      summary: Adds, sets and forgets service bodies (pools and their sanitation systems) and pushes them to ION.
+      commands:
+      - AddServiceBody
+      - AddObservedServiceBodies
+      - SetServiceBody
+      - ForgetSanitationSystem
+      - PushServiceBodies
+      doors:
+      - GET {group}/maintenance/addresses/{addressId:guid}/service-bodies
+      - POST {group}/maintenance/addresses/{addressId:guid}/service-bodies
+      - GET {group}/maintenance/customers/{ionCustomerId}/service-bodies
+      - GET {group}/maintenance/service-bodies/changes
+      - GET {group}/maintenance/service-bodies/customers
+      - GET {group}/maintenance/service-bodies/unplaced
+      - POST {group}/maintenance/service-bodies/{id:guid}/ion-ref
+      - PUT {group}/maintenance/service-bodies/{id:guid}
+      - service body push
+    - name: record visits and logs
+      summary: Records visits and their service logs, assesses and corrects them, and decides open questions about them.
+      commands:
+      - RecordVisit
+      - RecordLog
+      - RecordedBatch
+      - VisitBatch
+      - ReadVisits
+      - AssessVisits
+      - CorrectLog
+      - LogEdit
+      - LogScope
+      - VisitQuery
+      - RecordTimelineVisit
+      - Decide
+      doors:
+      - GET {group}/visits
+      - GET {group}/visits/errors
+      - GET {group}/visits/{id:guid}
+      - POST {group}/visits
+      - POST {group}/agreements/{id:guid}/visits
+      - visits-answer
+      - visits-assess
+      - visits-backfill-status
+      - visits-replay
+      - log-correct
+      - decide
+      - decisions
+      - backfill
+    - name: assemble bills from visits
+      summary: Assembles and discounts the bills for visits and attests accruals for Billing.
+      commands:
+      - AssembleBills
+      - DiscountBills
+      - DiscountWrite
+      - AttestAccruals
+      doors:
+      - bills
+      - bill-discount
+      - attest
+  Qbo:
+    role: gateway
+    plate: talks to QuickBooks through qboservice
+    purpose: 'Translates between the company and QuickBooks through qboservice (outside QboServiceClient): it implements Billing''s
+      and Accounts'' QuickBooks ports and keeps the qbo mirror tables (qbo.invoices, qbo.customers, qbo.payments).'
+    evidence:
+    - 'outside: QboServiceClient'
+    - 'conveyor Billing->Qbo: 9 ports via Qbo.Service'
+    - 'conveyor Accounts->Qbo: QboCustomerPublisher, QboCustomerReads, QboCustomerUpdates'
+    - 'storage: qbo.*'
+    - 0 commands
+    confidence: high
+    capabilities:
+    - name: read QuickBooks records
+      summary: Reads invoices, credits, credit memos, item prices, documents and customers from QuickBooks for Billing and
+        Accounts.
+      commands: []
+      doors: []
+    - name: write customers and payments
+      summary: Publishes customers to QuickBooks and collects payments and late fees (QboCustomerPublisher, QboServiceCollections,
+        QboServiceLateFees).
+      commands: []
+      doors: []
+    - name: keep QuickBooks mirror
+      summary: Keeps the local qbo mirror tables and their sync cursors.
+      commands: []
+      doors:
+      - qbo-seed-interim
+  Support:
+    role: workshop
+    plate: tracks office support tickets
+    purpose: Opens, prioritizes, resolves and reopens support tickets with notes and links (storage support.tickets, support.ticket_notes,
+      support.ticket_links), with no conveyors to other modules.
+    evidence:
+    - 'commands: OpenTicket, ResolveTicket, AddNote, LinkToTicket'
+    - 'doors: POST {group}/tickets/...'
+    - 'storage: support.*'
+    - no conveyors in or out
+    confidence: high
+    capabilities:
+    - name: open and resolve tickets
+      summary: Opens a ticket, changes its priority, resolves it and reopens it.
+      commands:
+      - OpenTicket
+      - ChangeTicketPriority
+      - ResolveTicket
+      - ReopenTicket
+      doors:
+      - POST {group}/tickets/
+      - POST {group}/tickets/{ticketId:guid}/priority
+      - POST {group}/tickets/{ticketId:guid}/resolve
+      - POST {group}/tickets/{ticketId:guid}/reopen
+    - name: note and link tickets
+      summary: Adds notes to a ticket and links or unlinks related records.
+      commands:
+      - AddNote
+      - LinkToTicket
+      - UnlinkFromTicket
+      doors:
+      - POST {group}/tickets/{ticketId:guid}/notes
+      - POST {group}/tickets/{ticketId:guid}/links
+      - POST {group}/tickets/{ticketId:guid}/links/{linkId:guid}/remove
+conveyors:
+  Operations->Accounts:
+    goods: customer addresses
+    flow: both
+    summary: Operations pulls service addresses and the account behind each ION customer (IAccountAddresses, IIonCustomerAccounts,
+      IIonCustomerAddresses, IObservedCustomerAddress) and opens accounts during backfill (IBackfillAccounts).
+    evidence:
+    - port IAccountAddresses via Host.AccountAddresses (pull)
+    - port IAgreementIonCustomer via Host.AgreementIonCustomer (pull)
+    - port IBackfillAccounts via Host.BackfillAccounts (both)
+    - port IIonCustomerAccounts via Host.IonCustomerAccounts (pull)
+    - port IIonCustomerAddresses via Host.IonCustomerAddresses (pull)
+    - port IObservedCustomerAddress via Host.ObservedCustomerAddress (pull)
+  Leads->Accounts:
+    goods: addresses and accounts
+    flow: both
+    summary: Leads checks which addresses are maintained (IMaintainedAddresses), suggests places, and opens the onboarding
+      account with its contacts (IOnboardingAccounts); IDeposits also reaches it.
+    evidence:
+    - port IMaintainedAddresses via Host.MaintainedAddresses (pull)
+    - port IDeposits via Host.DepositDoor (pull)
+    - port IOnboardingAccounts via Host.OnboardingAccountsDoor (both)
+    - 'direct: BoundedPlaces->GooglePlaces, BoundedPlaces->IPlaces, BoundedPlaces->PlaceSuggestion, BoundedPlaces->ResolvedPlace,
+      SuggestAddresses->PlaceSuggestion, SuggestAnswer->PlaceSuggestion'
+  Operations->IonService:
+    goods: ION records
+    flow: both
+    summary: Operations reads ION customers, history, logs, tasks, items, invoices and the event feed and verifies months
+      through ionservice (IIonLogReads, IIonTaskReads, IIonEventFeed, IIonVerification and others).
+    evidence:
+    - port IObservedCustomerAddress via Host.ObservedCustomerAddress (pull)
+    - port IIonVerification via IonService.IonVerification (pull)
+    - port IIonCursorReport via IonService.CursorReport (both)
+    - port IIonCustomerBodyReads via IonService.CustomerBodyReads (pull)
+    - port IIonCustomerHistory via IonService.CustomerHistory (pull)
+    - port IIonCustomerDirectory via IonService.Customers (pull)
+    - port IIonEventFeed via IonService.EventFeed (pull)
+    - port IIonInvoiceReads via IonService.Invoices (pull)
+    - port IIonItemReads via IonService.Items (pull)
+    - port IIonLogReads via IonService.LogReads (pull)
+    - port IIonTaskReads via IonService.TaskReads (pull)
+    - port IIonTaskChanges via IonService.TaskChanges (pull)
+    - 'direct: BulkLogs->LogReads, IonHistory->CustomerHistory, IonHistory->Customers, IonHistory->Items, IonHistory->LogReads,
+      IonHistory->TaskReads, IonTaskFeed->EventFeed, LogReader->LogReads, ScheduleRequestSender->TaskReads, TaskReader->TaskReads'
+  Billing->Qbo:
+    goods: invoices and payments
+    flow: Billing<-Qbo
+    summary: Billing reads and creates QuickBooks invoices, credits, item prices and payment methods and collects payments
+      and late fees (IQboInvoices, IQboCredits, ICollections, ILateFees, IQboServiceWallet).
+    evidence:
+    - port IPortalCustomer via Host.QboPortalCustomer (pull)
+    - port ICollections via Qbo.QboServiceCollections (pull)
+    - port IQboCreditMemos via Qbo.QboServiceCreditMemos (pull)
+    - port IQboCredits via Qbo.QboServiceCredits (pull)
+    - port IInvoiceDocuments via Qbo.QboServiceDocuments (pull)
+    - port IQboInvoices via Qbo.QboServiceInvoices (pull)
+    - port IQboItemPrices via Qbo.QboServiceItemPrices (pull)
+    - port ILateFees via Qbo.QboServiceLateFees (pull)
+    - port IQboServiceWallet via Qbo.QboServicePaymentMethods (pull)
+    - port IQboRecords via Qbo.QboServiceRecords (pull)
+    - 'direct: ApplyCredits->QboServiceCredits, CollectInvoice->QboServiceInvoices, DeclineContext->QboServiceRecords, FinalCollectionRead->QboServiceRecords,
+      HandleDecline->QboServiceInvoices, InvoiceDetail->QboServiceInvoices, InvoiceHistory->QboServiceInvoices, SendInvoice->QboServiceInvoices,
+      WorkPastDue->QboServiceInvoices, WorkPastDue->QboServiceLateFees'
+  Billing->Operations:
+    goods: bills and visits
+    flow: both
+    summary: Billing pulls the bills to issue, held visits, plan terms and produced work from Operations (IBillsToIssue, IHeldVisits,
+      IPlanTerms, IWorkProduction), plus ION names, items and logs through Host adapters.
+    evidence:
+    - port IIonCustomerNames via Host.BillingIonCustomers (pull)
+    - port IIonItemReads via Host.BillingIonItems (pull)
+    - port IIonLogReads via Host.BillingIonLogs (pull)
+    - port IBillsToIssue via Host.BillsToIssue (both)
+    - port IHeldVisits via Host.HeldVisits (both)
+    - port IPlanTerms via Host.OperationsPlanTerms (pull)
+    - port IWorkProduction via Host.WorkProduction (both)
+  Leads->Comms:
+    goods: emails and texts
+    flow: Leads->Comms
+    summary: Leads sends lead notices as emails and texts through Comms (LeadNotices calls IComms with EmailMessage and SmsMessage),
+      with no port.
+    evidence:
+    - 'direct: LeadNotices->CommsService, LeadNotices->EmailMessage, LeadNotices->IComms, LeadNotices->Link, LeadNotices->Office,
+      LeadNotices->Sent, LeadNotices->SmsMessage'
+  Leads->Billing:
+    goods: deposits and billing setup
+    flow: both
+    summary: Leads takes the deposit, sets up billing for the new account and starts maintenance billing (IDeposits, IOnboardingBilling,
+      IStartMaintenance).
+    evidence:
+    - port IDeposits via Host.DepositDoor (pull)
+    - port IOnboardingAccounts via Host.OnboardingAccountsDoor (pull)
+    - port IOnboardingBilling via Host.OnboardingBillingDoor (both)
+    - port IStartMaintenance via Host.StartMaintenanceDoor (both)
+  Operations->Billing:
+    goods: agreements and prices
+    flow: both
+    summary: Operations pulls catalog prices, consumable supply and standing agreements and exchanges billing agreements and
+      their ends with Billing (ICatalog, IAgreementSupply, IBillingAgreements, IBillingAgreementEnds).
+    evidence:
+    - port IAgreementSupply via Host.AgreementSupply (pull)
+    - port IBillingAgreementEnds via Host.BillingAgreementEnds (both)
+    - port IBillingAgreements via Host.BillingAgreements (both)
+    - port ICatalog via Host.CatalogPrices (pull)
+    - port IStandingAgreementIds via Host.StandingAgreementIds (pull)
+    - port IVisitSpend via Host.VisitSpend (pull)
+  Billing->Accounts:
+    goods: customer links
+    flow: Billing<-Accounts
+    summary: Billing pulls the QuickBooks customer for each account and the accounts a person may sign in to (IAccountQboCustomers,
+      IAccountsForSignIn).
+    evidence:
+    - port IAccountQboCustomers via Host.AccountQboCustomers (pull)
+    - port IAccountsForSignIn via Host.AccountsForSignIn (pull)
+  Leads->Operations:
+    goods: agreements and pool facts
+    flow: both
+    summary: Leads starts maintenance, sets up the service bodies and equipment for a new customer and checks maintained addresses
+      (IStartMaintenance, IOnboardingOperations, IServiceBodyEquipment, IMaintainedAddresses).
+    evidence:
+    - port IMaintainedAddresses via Host.MaintainedAddresses (pull)
+    - port IOnboardingAccounts via Host.OnboardingAccountsDoor (pull)
+    - port IOnboardingOperations via Host.OnboardingOperationsDoor (both)
+    - port IServiceBodyEquipment via Host.ServiceBodyEquipmentDoor (both)
+    - port IStartMaintenance via Host.StartMaintenanceDoor (pull)
+  Operations->Ion:
+    goods: schedules and logs
+    flow: both
+    summary: Operations writes arrangements and service bodies into ION and pulls and corrects service logs (IArrangements,
+      IServiceBodies, ILogs via Ion.Adapters).
+    evidence:
+    - port IArrangements via Ion.Arrangements (both)
+    - port ILogs via Ion.Logs (pull)
+    - port IServiceBodies via Ion.ServiceBodies (both)
+    - 'direct: ApplyRoutingChanges->Arrangements, BeginMaintenance->Arrangements, CorrectLog->Logs, MoveArrangementStart->Arrangements,
+      PushServiceBodies->ServiceBodies'
+  Billing->Comms:
+    goods: billing notices
+    flow: Billing<-Comms
+    summary: Billing hands its notices (sign-in, decline, dispute, autopay, saved method) to Comms to send as email or text
+      (IBillingNotices).
+    evidence:
+    - port IBillingNotices via Host.BillingNotices (pull)
+  Accounts->Qbo:
+    goods: QuickBooks customers
+    flow: both
+    summary: Accounts reads QuickBooks customers and their updates and publishes new or changed customers to QuickBooks (IQboCustomerReads,
+      IQboCustomers, ICustomerPublisher).
+    evidence:
+    - port ICustomerPublisher via Qbo.QboCustomerPublisher (both)
+    - port IQboCustomerReads via Qbo.QboCustomerReads (pull)
+    - port IQboCustomers via Qbo.QboCustomerUpdates (pull)
+    - 'direct: AccountOpeningDoor->QboCustomerPublisher, AccountOpeningFromQuickBooks->QboCustomerReads, AccountsDecisions->QboCustomerPublisher,
+      AccountsService->QboCustomerPublisher, AddressPopulation->QboCustomerPublisher, QboCustomerPushes->QboCustomerUpdates,
+      QboCustomerReadsOrThrow->QboCustomerReads, QboCustomersAllOrThrow->QboCustomerReads, QuickBooksAtSignIn->QboCustomerReads'
+  Billing->Ion:
+    goods: ION invoices and visits
+    flow: both
+    summary: Billing reads operational terms and visits and exchanges operational invoices with Ion (IOperationalInvoices,
+      IOperationalTerms, IOperationalVisits via Host adapters).
+    evidence:
+    - port IOperationalInvoices via Host.IonOperationalInvoices (both)
+    - port IOperationalTerms via Host.IonOperationalTerms (pull)
+    - port IOperationalVisits via Host.IonOperationalVisits (pull)
+  Leads->Qbo:
+    goods: card deposits
+    flow: Leads<-Qbo
+    summary: Leads asks for a card hold and its capture as the onboarding deposit (IDeposits via DepositDoor).
+    evidence:
+    - port IDeposits via Host.DepositDoor (pull)
+  Accounts->IonService:
+    goods: ION customer names
+    flow: Accounts<-IonService
+    summary: Accounts reads ION customer names and records through ionservice to link accounts to ION customers (IIonCustomerNames,
+      IIonCustomerReads).
+    evidence:
+    - port IIonCustomerNames via IonService.IonCustomerNamesFromFactory (pull)
+    - port IIonCustomerNames via IonService.IonCustomerNames (pull)
+    - port IIonCustomerReads via IonService.IonCustomerReads (pull)
+    - port IIonCustomerReads via IonService.IonCustomerReadsFromFactory (pull)
+    - 'direct: AccountOpeningFromQuickBooks->IonCustomerReads, IonCustomerLinking->IonCustomerReads, QboSourceRecords->IonCustomerNames'
+  Billing->IonService:
+    goods: ION names, items, logs
+    flow: Billing<-IonService
+    summary: Billing reads ION customer names, items and logs (IIonCustomerNames, IIonItemReads, IIonLogReads via Host adapters).
+    evidence:
+    - port IIonCustomerNames via Host.BillingIonCustomers (pull)
+    - port IIonItemReads via Host.BillingIonItems (pull)
+    - port IIonLogReads via Host.BillingIonLogs (pull)
+  Operations->Comms:
+    goods: decision notices
+    flow: Operations<-Comms
+    summary: Operations sends notice of new decisions as email through Comms (IDecisions via DecisionNotices).
+    evidence:
+    - port IDecisions via Host.DecisionNotices (pull)
+  Accounts->Ion:
+    goods: new ION customers
+    flow: both
+    summary: Accounts publishes new customers and their postal addresses into ION (ICustomerPublisher via IonCustomerPublisher).
+    evidence:
+    - port ICustomerPublisher via Host.IonCustomerPublisher (both)
+  Ion->Accounts:
+    goods: created ION customers
+    flow: Ion<-Accounts
+    summary: Ion links a newly created ION customer to its account (IIonCustomerCreated via IonCustomerLinks).
+    evidence:
+    - port IIonCustomerCreated via Host.IonCustomerLinks (pull)
+  Leads->Ion:
+    goods: onboarding account
+    flow: Leads<-Ion
+    summary: Leads opens the onboarding account, which reaches Ion (IOnboardingAccounts via OnboardingAccountsDoor).
+    evidence:
+    - port IOnboardingAccounts via Host.OnboardingAccountsDoor (pull)
+  Accounts->Operations:
+    goods: running agreements
+    flow: Accounts<-Operations
+    summary: Accounts asks Operations which accounts have running agreements (IRunningAgreements).
+    evidence:
+    - port IRunningAgreements via Host.RunningAgreements (pull)
+questions:
+- Comms holds its own commands and two outside systems (ResendEmail, RingCentralSms), so gateway fits it only loosely; is
+  it a gateway or a station?
+- Accounts is pulled from by Operations, Leads and Billing but also pulls from Qbo, IonService, Ion and Operations and holds
+  116 decisions; is registry the right role for it?
+- Billing->Comms (IBillingNotices) and Operations->Comms (IDecisions) are marked pull in the facts although their goods are
+  notices the owner sends; is that direction right?
+- Ion->Accounts and Billing->Ion list no goods types, so their goods names come from port names only; what do they carry?
+- Leads->Comms has no port, only direct calls from LeadNotices, so its flow is read as Leads sending; is that right?
+- Dosing has a single command, so it has one capability instead of the usual two or more.
+status: draft
+line:
+  order: [Leads, Operations, Billing]
+  evidence:
+  - "conveyor Leads->Operations: ports IStartMaintenance, IOnboardingOperations (onboarding starts maintenance)"
+  - "conveyor Operations->Billing: ports IBillingAgreements, IBillingAgreementEnds; command TellBillingOfEnds"
+  - "conveyor Billing->Operations: ports IBillsToIssue, IWorkProduction; Operations command AssembleBills feeds Billing IssueBills"
+  confidence: high

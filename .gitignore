@@ -1,0 +1,10 @@
+# build output of the extractors
+bin/
+obj/
+__pycache__/
+# generated facts: rebuilt from the code being mapped (see README)
+map/facts/
+map/derived/
+map/model/*.jsonl
+map/model/meta.json
+map/views/

@@ -1,0 +1,435 @@
+commit: 4cf614d
+instruction: skills/codemap/instructions/label-wire.md
+check: tools/mapper.model/label_check.py
+status: draft
+labels:
+- id: mem:M:Billing.Application.Ports.IIonCustomerNames.Of(System.Collections.Generic.IReadOnlyCollection{System.String},System.Threading.CancellationToken)
+  code: IIonCustomerNames.Of
+  from: Billing
+  to: IonService
+  kind: ask
+  file: src/Billing/Application/Ports/IIonCustomerNames.cs
+  line: 17
+  signature: Task<IReadOnlyDictionary<string, IonCustomerName>> IIonCustomerNames.Of(IReadOnlyCollection<string> ionCustomerRefs, CancellationToken ct)
+  takes:
+  - thing: ION customer refs
+    params:
+    - ionCustomerRefs
+  gives:
+  - thing: ION customer names
+    parts:
+    - value
+  changes: null
+  text: takes ION customer refs → gives ION customer names
+  basis: comment
+- id: mem:M:Billing.Application.Ports.IIonItemReads.All(System.Threading.CancellationToken)
+  code: IIonItemReads.All
+  from: Billing
+  to: IonService
+  kind: ask
+  file: src/Billing/Application/Ports/IIonItemReads.cs
+  line: 21
+  signature: Task<IReadOnlyList<IonItem>> IIonItemReads.All(CancellationToken ct)
+  takes: []
+  gives:
+  - thing: all ION items
+    parts:
+    - value
+  changes: null
+  text: takes nothing → gives all ION items
+  basis: comment
+- id: mem:M:Billing.Application.Ports.IIonLogReads.Logs(System.DateOnly,System.DateOnly,System.Threading.CancellationToken)
+  code: IIonLogReads.Logs
+  from: Billing
+  to: IonService
+  kind: ask
+  file: src/Billing/Application/Ports/IIonLogReads.cs
+  line: 20
+  signature: Task<IReadOnlyList<IonLog>> IIonLogReads.Logs(DateOnly from, DateOnly to, CancellationToken ct)
+  takes:
+  - thing: range of days
+    params:
+    - from
+    - to
+  gives:
+  - thing: ION logs
+    parts:
+    - value
+  changes: null
+  text: takes range of days → gives ION logs
+  basis: comment
+- id: mem:M:Billing.Application.Ports.IBillsToIssue.Adopt(System.Guid,System.Collections.Generic.IReadOnlyCollection{System.Guid},System.Threading.CancellationToken)
+  code: IBillsToIssue.Adopt
+  from: Billing
+  to: Operations
+  kind: tell+reply
+  file: src/Billing/Application/Ports/IBillsToIssue.cs
+  line: 34
+  signature: Task<IReadOnlyList<SentDifference>> IBillsToIssue.Adopt(Guid billId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct)
+  takes:
+  - thing: bill
+    params:
+    - billId
+  - thing: items
+    params:
+    - itemIds
+  gives:
+  - thing: differences
+    parts:
+    - value
+  changes: item keys
+  text: takes bill, items → changes item keys, gives differences
+  basis: comment
+- id: mem:M:Billing.Application.Ports.IBillsToIssue.ForMonth(System.DateOnly,System.Collections.Generic.IReadOnlyCollection{System.Guid},System.Threading.CancellationToken)
+  code: IBillsToIssue.ForMonth
+  from: Billing
+  to: Operations
+  kind: ask
+  file: src/Billing/Application/Ports/IBillsToIssue.cs
+  line: 19
+  signature: Task<(IReadOnlyList<BillToIssue> Bills, IReadOnlyList<string> Skipped)> IBillsToIssue.ForMonth(DateOnly month, IReadOnlyCollection<Guid> only, CancellationToken ct)
+  takes:
+  - thing: month
+    params:
+    - month
+  - thing: only
+    params:
+    - only
+  gives:
+  - thing: bills to issue
+    parts:
+    - Bills
+  - thing: skipped
+    parts:
+    - Skipped
+  changes: null
+  text: takes month, only → gives bills to issue, skipped
+  basis: name and types
+- id: mem:M:Billing.Application.Ports.IBillsToIssue.Restamp(System.Guid,System.Collections.Generic.IReadOnlyCollection{System.Guid},System.Threading.CancellationToken)
+  code: IBillsToIssue.Restamp
+  from: Billing
+  to: Operations
+  kind: tell+reply
+  file: src/Billing/Application/Ports/IBillsToIssue.cs
+  line: 29
+  signature: Task<int> IBillsToIssue.Restamp(Guid billId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct)
+  takes:
+  - thing: bill
+    params:
+    - billId
+  - thing: items
+    params:
+    - itemIds
+  gives:
+  - thing: a number
+    parts:
+    - value
+  changes: the bill's core items
+  text: takes bill, items → changes the bill's core items, gives a number
+  basis: comment
+- id: mem:M:Billing.Application.Ports.IBillsToIssue.Stamp(System.Guid,System.Collections.Generic.IReadOnlyCollection{System.Guid},System.Threading.CancellationToken)
+  code: IBillsToIssue.Stamp
+  from: Billing
+  to: Operations
+  kind: tell+reply
+  file: src/Billing/Application/Ports/IBillsToIssue.cs
+  line: 23
+  signature: Task<int> IBillsToIssue.Stamp(Guid billId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct)
+  takes:
+  - thing: bill
+    params:
+    - billId
+  - thing: items
+    params:
+    - itemIds
+  gives:
+  - thing: a number
+    parts:
+    - value
+  changes: items to billed on the bill
+  text: takes bill, items → changes items to billed on the bill, gives a number
+  basis: comment
+- id: mem:M:Billing.Application.Ports.IBillsToIssue.Uncovered(System.Guid,System.Collections.Generic.IReadOnlyCollection{System.Guid},System.Threading.CancellationToken)
+  code: IBillsToIssue.Uncovered
+  from: Billing
+  to: Operations
+  kind: ask
+  file: src/Billing/Application/Ports/IBillsToIssue.cs
+  line: 26
+  signature: Task<IReadOnlyList<string>> IBillsToIssue.Uncovered(Guid billId, IReadOnlyCollection<Guid> itemIds, CancellationToken ct)
+  takes:
+  - thing: bill
+    params:
+    - billId
+  - thing: items
+    params:
+    - itemIds
+  gives:
+  - thing: billed visits no item covers
+    parts:
+    - value
+  changes: null
+  text: takes bill, items → gives billed visits no item covers
+  basis: comment
+- id: mem:M:Billing.Application.Attestation.IHeldVisits.AnswerAll(System.Collections.Generic.IReadOnlyCollection{System.Guid},System.DateOnly,System.DateOnly,System.String,System.String,System.Threading.CancellationToken)
+  code: IHeldVisits.AnswerAll
+  from: Billing
+  to: Operations
+  kind: tell+reply
+  file: src/Billing/Application/Attestation/HeldVisits.cs
+  line: 15
+  signature: Task<int> IHeldVisits.AnswerAll(IReadOnlyCollection<Guid> agreementIds, DateOnly from, DateOnly to, string who, string because, CancellationToken ct)
+  takes:
+  - thing: agreements
+    params:
+    - agreementIds
+  - thing: days
+    params:
+    - from
+    - to
+  - thing: who
+    params:
+    - who
+  - thing: reason
+    params:
+    - because
+  gives:
+  - thing: a number
+    parts:
+    - value
+  changes: visit questions
+  text: takes agreements, days, who, reason → changes visit questions, gives a number
+  basis: comment
+- id: mem:M:Billing.Application.Attestation.IHeldVisits.ForMonth(System.DateOnly,System.DateOnly,System.Threading.CancellationToken)
+  code: IHeldVisits.ForMonth
+  from: Billing
+  to: Operations
+  kind: ask
+  file: src/Billing/Application/Attestation/HeldVisits.cs
+  line: 9
+  signature: Task<IReadOnlyList<HeldAgreement>> IHeldVisits.ForMonth(DateOnly from, DateOnly to, CancellationToken ct)
+  takes:
+  - thing: range of days
+    params:
+    - from
+    - to
+  gives:
+  - thing: held agreements
+    parts:
+    - value
+  changes: null
+  text: takes range of days → gives held agreements
+  basis: name and types
+- id: mem:M:Billing.Application.Ports.IPlanTerms.ForAccount(System.Guid,System.DateOnly,System.Threading.CancellationToken)
+  code: IPlanTerms.ForAccount
+  from: Billing
+  to: Operations
+  kind: tell+reply
+  file: src/Billing/Application/Ports/IPlanTerms.cs
+  line: 23
+  signature: Task<PlanTerms> IPlanTerms.ForAccount(Guid accountId, DateOnly day, CancellationToken ct)
+  takes:
+  - thing: account
+    params:
+    - accountId
+  - thing: day
+    params:
+    - day
+  gives:
+  - thing: plan terms
+    parts:
+    - value
+  changes: null
+  text: takes account, day → gives plan terms
+  basis: name and types
+  doubt: facts say it changes something, the code does not say what
+- id: mem:M:Billing.Application.Ports.IWorkProduction.BringCurrent(System.Threading.CancellationToken)
+  code: IWorkProduction.BringCurrent
+  from: Billing
+  to: Operations
+  kind: tell+reply
+  file: src/Billing/Application/Ports/Attestation.cs
+  line: 32
+  signature: Task<int> IWorkProduction.BringCurrent(CancellationToken ct)
+  takes: []
+  gives:
+  - thing: a number
+    parts:
+    - value
+  changes: work production
+  text: takes nothing → changes work production, gives a number
+  basis: name and types
+- id: mem:M:Operations.Application.Ports.IAgreementSupply.Of(System.Guid,System.Threading.CancellationToken)
+  code: IAgreementSupply.Of
+  from: Operations
+  to: Billing
+  kind: tell+reply
+  file: src/Operations/Application/Ports/IAgreementSupply.cs
+  line: 10
+  signature: Task<ConsumableSupply?> IAgreementSupply.Of(Guid agreementId, CancellationToken ct)
+  takes:
+  - thing: agreement
+    params:
+    - agreementId
+  gives:
+  - thing: consumable supply
+    parts:
+    - value
+  changes: null
+  text: takes agreement → gives consumable supply
+  basis: name and types
+  doubt: facts say it changes something, the code does not say what
+- id: mem:M:Operations.Application.Ports.IBillingAgreementEnds.Ended(System.Guid,System.DateOnly,System.Threading.CancellationToken)
+  code: IBillingAgreementEnds.Ended
+  from: Operations
+  to: Billing
+  kind: tell+reply
+  file: src/Operations/Application/Ports/IBillingAgreements.cs
+  line: 30
+  signature: Task<(BillingEnd Done, string? Why)> IBillingAgreementEnds.Ended(Guid agreementId, DateOnly closedOn, CancellationToken ct)
+  takes:
+  - thing: agreement
+    params:
+    - agreementId
+  - thing: day
+    params:
+    - closedOn
+  gives:
+  - thing: done
+    parts:
+    - Done
+  - thing: why
+    parts:
+    - Why
+  changes: it to ended
+  text: takes agreement, day → changes it to ended, gives done, why
+  basis: comment
+- id: mem:M:Operations.Application.Ports.IBillingAgreementEnds.ServedAgain(System.Guid,System.DateOnly,System.Threading.CancellationToken)
+  code: IBillingAgreementEnds.ServedAgain
+  from: Operations
+  to: Billing
+  kind: tell+reply
+  file: src/Operations/Application/Ports/IBillingAgreements.cs
+  line: 33
+  signature: Task<(BillingEnd Done, string? Why)> IBillingAgreementEnds.ServedAgain(Guid agreementId, DateOnly on, CancellationToken ct)
+  takes:
+  - thing: agreement
+    params:
+    - agreementId
+  - thing: day
+    params:
+    - 'on'
+  gives:
+  - thing: done
+    parts:
+    - Done
+  - thing: why
+    parts:
+    - Why
+  changes: it to served again
+  text: takes agreement, day → changes it to served again, gives done, why
+  basis: comment
+- id: mem:M:Operations.Application.Ports.IBillingAgreements.Hold(Operations.Application.Ports.BillingAgreementAsk,System.Threading.CancellationToken,System.Boolean)
+  code: IBillingAgreements.Hold
+  from: Operations
+  to: Billing
+  kind: tell+reply
+  file: src/Operations/Application/Ports/IBillingAgreements.cs
+  line: 17
+  signature: Task<(BillingHeld Held, string? Why)> IBillingAgreements.Hold(BillingAgreementAsk ask, CancellationToken ct, bool commit = true)
+  takes:
+  - thing: agreement ask
+    params:
+    - ask
+  - thing: commit
+    params:
+    - commit
+  gives:
+  - thing: held
+    parts:
+    - Held
+  - thing: why
+    parts:
+    - Why
+  changes: hold
+  text: takes agreement ask, commit → changes hold, gives held, why
+  basis: comment
+- id: mem:M:Operations.Application.Ports.ICatalog.During(System.Collections.Generic.IReadOnlyCollection{System.String},System.DateOnly,System.Threading.CancellationToken)
+  code: ICatalog.During
+  from: Operations
+  to: Billing
+  kind: ask
+  file: src/Operations/Application/Ports/ICatalog.cs
+  line: 10
+  signature: Task<IReadOnlyDictionary<string, Money>> ICatalog.During(IReadOnlyCollection<string> itemRefs, DateOnly period, CancellationToken ct)
+  takes:
+  - thing: item refs
+    params:
+    - itemRefs
+  - thing: period
+    params:
+    - period
+  gives:
+  - thing: money per item
+    parts:
+    - value
+  changes: null
+  text: takes item refs, period → gives money per item
+  basis: name and types
+- id: mem:M:Operations.Application.Ports.IStandingAgreementIds.For(System.Guid,System.Threading.CancellationToken)
+  code: IStandingAgreementIds.For
+  from: Operations
+  to: Billing
+  kind: ask
+  file: src/Operations/Application/Ports/IStandingAgreementIds.cs
+  line: 10
+  signature: Task<Guid?> IStandingAgreementIds.For(Guid accountId, CancellationToken ct)
+  takes:
+  - thing: account
+    params:
+    - accountId
+  gives:
+  - thing: standing agreement id
+    parts:
+    - value
+  changes: null
+  text: takes account → gives standing agreement id
+  basis: comment
+- id: mem:M:Operations.Application.Ports.IVisitSpend.Residential(System.Collections.Generic.IReadOnlyCollection{System.Guid},System.Threading.CancellationToken)
+  code: IVisitSpend.Residential
+  from: Operations
+  to: Billing
+  kind: ask
+  file: src/Operations/Application/Ports/IVisitRepository.cs
+  line: 81
+  signature: Task<IReadOnlySet<Guid>> IVisitSpend.Residential(IReadOnlyCollection<Guid> agreementIds, CancellationToken ct)
+  takes:
+  - thing: agreements
+    params:
+    - agreementIds
+  gives:
+  - thing: the residential ones
+    parts:
+    - value
+  changes: null
+  text: takes agreements → gives the residential ones
+  basis: comment
+- id: mem:M:Operations.Application.Ports.IVisitSpend.Spent(System.Collections.Generic.IReadOnlyCollection{System.Guid},System.Threading.CancellationToken)
+  code: IVisitSpend.Spent
+  from: Operations
+  to: Billing
+  kind: ask
+  file: src/Operations/Application/Ports/IVisitRepository.cs
+  line: 77
+  signature: Task<IReadOnlyDictionary<Guid, Money>> IVisitSpend.Spent(IReadOnlyCollection<Guid> visitIds, CancellationToken ct)
+  takes:
+  - thing: visits
+    params:
+    - visitIds
+  gives:
+  - thing: consumables cost per visit
+    parts:
+    - value
+  changes: null
+  text: takes visits → gives consumables cost per visit
+  basis: comment

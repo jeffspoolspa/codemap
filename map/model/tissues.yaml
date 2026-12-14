@@ -1,0 +1,669 @@
+id: organ:Ion
+level: organ
+purpose: [gateway, mirror]
+summary: Ion is this codebase's side of ION Pool Care. It reaches two outside systems (what IonSession calls and what IonServiceWrites
+  calls), keeps a large local copy of ION's data in the ion schema (work orders, tasks, logs, transactions, items and their
+  lookup tables), and offers Operations and Host ways to read and change ION tasks, logs, service bodies and customers. Most
+  of its doors are entries (sync jobs and ion-* commands) and Operations use cases (CorrectLog, ApplyRoutingChanges, BeginMaintenance,
+  PushServiceBodies).
+evidence: ['waysOut.external: IonSession -> ext:IonSession x6', 'waysOut.external: IonServiceWrites -> ext:IonServiceWrites
+    x2', 'waysOut.tables: maps-to ion.work_orders x36, ion.tasks x30, ion.logs x21, ion.transactions x18, ion.items x16 (29
+    ion.* tables in all)', 'waysOut.otherModules: Operations ServiceBody reads x19, NewService reads x14, TaskChange reads
+    x9 (Ion reads many Operations types)', 'waysIn: Operations CorrectLog -> Logs x6; ApplyRoutingChanges -> Arrangements
+    x3; BeginMaintenance -> Arrangements x2; PushServiceBodies -> ServiceBodies x2', 'waysIn: entries ion-customer-sync, ion-item-sync,
+    ion-transaction-sync, ion-log-*, ion-wo-grind, ion-task-referenced read sync reports', 'waysIn: entries ion-create|ion-create-preview|ion-create-probe,
+    ion-supersede, ion-check, ion-preview -> IIonTasks / IonTask / ServedDay', 'waysIn: Host IonCustomerPublisher -> IIonCustomers,
+    IonServiceWrite; Host IonOperationalInvoices -> IIonTransactionSync']
+confidence: high
+chains:
+- [Arrangements, IonTasks, TaskForm, IonSession]
+- [Logs, IonLogs, LogEdit, IonSession]
+- [ServiceBodies, IonServiceBodies, IonSession]
+- [WorkOrderSync, IonReports, IonSession]
+- [TaskSync, IonMirror, TaskRow]
+- [Arrangements, WriteBook, WriteRow]
+- [WriteWatcher, IonServiceWrites]
+conflicts: ['Ion depends on Operations types heavily (waysOut.otherModules: ServiceBody, NewService, TaskChange, RoutingRuleException,
+    Reroute, RoutingStage and more): the module that wraps ION reads the Operations model, and Operations calls Ion''s Adapters
+    through its own ports (IArrangements, ILogs, IServiceBodies di-bind to Ion classes).', 'Mirror tissue reads operations.arrangement_sources
+    (reads-table x3), a table outside the ion schema.', 'Two different outside systems are reached from two different tissues:
+    IonSession in (root) and IonServiceWrites in Writes.', 'Cluster Ion#2 (29 cells) spans Adapters, Tasks and Writes; Ion#3
+    (28) spans (root), Customers, Mirror, Reports and Tasks; Ion#4 (20) spans (root), Mirror and Tasks; Ion#5 (17) spans (root),
+    Adapters, Mirror and ServiceLogs; Ion#6 spans Adapters and ServiceBodies.', '31 of 139 cells are unclassified, including
+    the session cell IonSession and the gateway helpers IonReports, IonMirror, TaskForm and LogForm.']
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Ion/(root)
+level: tissue
+purpose: [gateway, wiring]
+summary: The root holds IonSession, the one cell that calls ION's screens, with its options, its three exceptions, the Eastern-time
+  clock and the module's composition root. Every other Ion tissue that talks to ION goes through IonSession (Mirror, Tasks,
+  ServiceLogs, ServiceBodies, Reports, Customers).
+evidence: ['waysOut.external: IonSession -> ext:IonSession x6', 'waysIn: Ion/Mirror IonRawProbe -> IonSession x16, TaskSync
+    x10, LogSync x9; Ion/Tasks IonTasks x9; Ion/ServiceLogs IonLogs x6; Ion/ServiceBodies IonServiceBodies x5; Ion/Reports
+    IonReports x5', 'inside: IonSession reads IonOptions x12; IonSession calls IonException, IonSessionExpired, IonUnavailable',
+  'waysOut.otherModules: Hosting Schedule calls x2, SweeperRegistration calls x1 (IonModule registering workers)', 'waysIn:
+    entries ''ion log reread triggers'', ''ion work orders'' -> EasternClock; ''ion logs'' -> IonOptions, RereadOptions']
+confidence: high
+chains:
+- [IonSession, IonOptions]
+- [IonSession, IonSessionExpired]
+- [IonSession, IonUnavailable]
+cells:
+- {id: 'type:T:Ion.EasternClock', job: helper, proposed_kind: null, note: Clock used by Mirror workers and entries}
+- {id: 'type:T:Ion.IonException', job: outcome, proposed_kind: null, note: 'Thrown by IonSession and called by TaskForm, IonReports,
+    LogEdit, LogPhotos'}
+- {id: 'type:T:Ion.IonModule', job: wiring, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.IonOptions', job: wiring, proposed_kind: null, note: Read by IonSession x12 and referenced by every sync
+    cell}
+- {id: 'type:T:Ion.IonSession', job: session, proposed_kind: adapter, note: 'Only cell with calls-external to ION screens;
+    send x5, query x16; called by six other tissues'}
+- {id: 'type:T:Ion.IonSessionExpired', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.IonUnavailable', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.RereadOptions', job: wiring, proposed_kind: null, note: null}
+conflicts: ['The session depends on Tasks: (root) calls TaskForm x6, reads TaskForm x5, FormEdit x4, NewIonTask x3, calls
+    TaskList x1 (waysOut.otherTissues), so the session knows the task form''s shape.', (root) reads LogSync in Mirror (waysOut.otherTissues
+    x1)., (root) reads Operations IonServiceOptions (waysOut.otherModules x1)., IonSession is unclassified although it is
+    the gateway's session cell.]
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Ion/Adapters
+level: tissue
+purpose: [anti-corruption-layer, published-interface]
+summary: 'Adapters implements Operations'' ports over ION: Arrangements (IArrangements), Logs (ILogs) and ServiceBodies (IServiceBodies).
+  It translates Operations'' model (ServiceBody, NewService, TaskChange, Reroute, LogEdit) into Ion''s task, log and body
+  shapes and calls the Tasks, ServiceLogs, ServiceBodies and Writes tissues. It never calls ION itself.'
+evidence: ['waysIn: Operations IArrangements di-binds Arrangements; ILogs di-binds Logs; IServiceBodies di-binds ServiceBodies',
+  'waysIn: Operations CorrectLog -> Logs x6; ApplyRoutingChanges -> Arrangements x3; BeginMaintenance x2; MoveArrangementStart
+    x2; PushServiceBodies -> ServiceBodies x2', 'waysOut.otherModules: Operations ServiceBody reads x19, NewService reads
+    x14, TaskChange reads x9, RoutingRuleException calls x8', 'waysOut.otherTissues: Tasks IonTask reads x23, NewIonTask writes
+    x14, IIonTasks calls x7; Writes WriteRow writes x18; ServiceLogs IIonLogs calls x6; ServiceBodies IonBody reads x8', 'waysOut.external:
+    none']
+confidence: high
+chains:
+- [Arrangements, ArrangementTranslation, IonTasks]
+- [Arrangements, ServiceCatalog, Map]
+- [Arrangements, ArrangementAssertions, ArrangementTranslation]
+- [Arrangements, WriteBook, WriteRow]
+- [Logs, IonLogs]
+- [ServiceBodies, IonServiceBodies]
+cells:
+- {id: 'type:T:Ion.Adapters.ArrangementAssertions', job: check, proposed_kind: null, note: 'policy x3; reads IonTask x7, ServedDay
+    x4; called by Arrangements x3'}
+- {id: 'type:T:Ion.Adapters.ArrangementTranslation', job: translator, proposed_kind: utility, note: 'mapper/query only; writes
+    IonTaskChange x4, NewIonTask x4, ServedDay x3'}
+- {id: 'type:T:Ion.Adapters.Arrangements', job: door-implementation, proposed_kind: null, note: 'Implements Operations IArrangements;
+    calls IonTasks x7, WriteBook x2, IonServiceWrites (via ServiceWrite reads x11)'}
+- {id: 'type:T:Ion.Adapters.Logs', job: door-implementation, proposed_kind: null, note: Implements Operations ILogs; calls
+    IonLogs x6}
+- {id: 'type:T:Ion.Adapters.Map', job: translator, proposed_kind: utility, note: 'query x4; reads IonCadence x4, ServedDay
+    x3'}
+- {id: 'type:T:Ion.Adapters.ServiceBodies', job: door-implementation, proposed_kind: null, note: Implements Operations IServiceBodies;
+    calls IonServiceBodies x2}
+- {id: 'type:T:Ion.Adapters.ServiceCatalog', job: translator, proposed_kind: null, note: 'state x5, policy x1; writes NewIonTask
+    x10'}
+conflicts: [ArrangementAssertions (policy x3) and ServiceCatalog (policy x1) decide inside a translation tissue., 'Adapters
+    calls Operations RoutingRuleException x8, ArrangementsUnavailable x2, StartPushed x5, BodyPushed x3, ArrangementRequested
+    x4, ArrangementApplied x2: the adapter raises Operations exceptions and events.', 'Adapters calls Operations ITaskSources
+    x2: an Ion tissue calls back into an Operations port.', 'Names shared with Operations: Adapters reads Operations ServedDay
+    and LogEdit while Ion/Tasks has its own ServedDay and Ion/ServiceLogs its own LogEdit.', 'Cluster Ion#2 spans this tissue,
+    Tasks and Writes; Ion#5 spans this tissue (Logs), (root), Mirror and ServiceLogs; Ion#6 spans this tissue (ServiceBodies)
+    and ServiceBodies.', 'Folder name ''Adapters'' covers only Operations-facing adapters; the gateways to ION sit in Tasks,
+    ServiceLogs, ServiceBodies and Writes.']
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Ion/Customers
+level: tissue
+purpose: [sync]
+summary: Customers pulls ION's customer report through IonReports and inserts the rows into ion.customers, reporting what
+  it did in IonCustomerSyncReport. It is started by the ion-customer-sync and 'ion customers' entries.
+evidence: ['waysIn: entry ion-customer-sync -> CustomerSync, IIonCustomerSync; reads IonCustomerSyncReport x7', 'waysIn: entry
+    ''ion customers'' -> CustomerSync, IIonCustomerSync', 'waysOut.tables: inserts ion.customers x1', 'waysOut.otherTissues:
+    Reports IonReports calls x4, ColumnMapping reads x3; Mirror IonDbContext references x2; (root) IonSession calls x1']
+confidence: high
+chains:
+- [CustomerSync, IonReports, IonSession]
+- [CustomerSync, IonCustomerSyncReport]
+cells:
+- {id: 'type:T:Ion.Customers.CustomerSync', job: job, proposed_kind: adapter, note: Implements IIonCustomerSync; calls IonReports
+    x4; inserts ion.customers}
+- {id: 'type:T:Ion.Customers.IIonCustomerSync', job: door, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Customers.IonCustomerSyncReport', job: outcome, proposed_kind: null, note: null}
+conflicts: ['The sync job lives apart from Mirror, which holds CustomerRow (maps-to ion.customers) and IonDbContext that CustomerSync
+    uses.', 'Cluster Ion#3 spans this tissue, (root), Mirror, Reports and Tasks.']
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Ion/Mirror
+level: tissue
+purpose: [mirror, sync]
+summary: 'Mirror is the local copy of ION in the ion schema: 29 row classes mapped to ion.* tables, one DbContext, and the
+  sync jobs (work orders, tasks, logs, items, transactions, log photos, rereads) that fetch from ION through IonSession and
+  IonReports and write the rows. Entries, two background workers and Host read its sync reports and ports.'
+evidence: ['waysOut.tables: maps-to ion.work_orders x36, ion.tasks x30, ion.logs x21, ion.transactions x18, ion.items x16
+    and 24 more ion.* tables', 'waysOut.otherTissues: (root) IonSession calls x54; Reports IonReports calls x10', 'inside:
+    IonMirror writes WorkOrderRow x70, TaskRow x62, LogRow x44; TransactionSync writes TransactionRow x42; ItemSync writes
+    ItemRow x30', 'waysIn: entries ion-item-sync, ion-transaction-sync, ion-log-customer/day/photos/recapture, ion-task-referenced,
+    ion-wo-grind read sync reports', 'waysIn: entry LogBackfillWorker, WorkOrderGrindWorker (background workers)', 'waysIn:
+    Host IonOperationalInvoices -> IIonTransactionSync; IonOperationalTerms -> IIonTaskSync; IonOperationalVisits -> IIonLogSync']
+confidence: high
+chains:
+- [WorkOrderSync, IonReports, IonSession]
+- [WorkOrderSync, WoDetail, WoLine]
+- [TaskSync, IonMirror, TaskRow]
+- [IonMirror, LogForm, LogRow]
+- [TransactionSync, IonReports, TransactionRow]
+- [ItemSync, ItemRow]
+- [LogSync, LogDayRow, IonLogSyncReport]
+- [CustomerRereads, RereadRequest, CustomerRereadRow]
+- [RereadTriggers, RereadRequest, CustomerRereadRow]
+cells:
+- {id: 'type:T:Ion.Mirror.CensusRow', job: wire-shape, proposed_kind: dto, note: record read by TaskSync x11; has factory
+    and policy roles}
+- {id: 'type:T:Ion.Mirror.CustomerReread', job: outcome, proposed_kind: null, note: 'Read by entry GET {group}/ion/logs/rereads
+    x10'}
+- {id: 'type:T:Ion.Mirror.CustomerRereadRow', job: stored-shape, proposed_kind: null, note: ion.customer_rereads}
+- {id: 'type:T:Ion.Mirror.CustomerRereads', job: store, proposed_kind: null, note: Reads/writes CustomerRereadRow x58/x14}
+- {id: 'type:T:Ion.Mirror.CustomerRow', job: stored-shape, proposed_kind: null, note: ion.customers}
+- {id: 'type:T:Ion.Mirror.FailureReasonRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.FieldRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IIonCustomerRereads', job: door, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IIonItemSync', job: door, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IIonLogSync', job: door, proposed_kind: null, note: Referenced by Host IonOperationalVisits and
+    Ion/Adapters Logs}
+- {id: 'type:T:Ion.Mirror.IIonRawProbe', job: door, proposed_kind: null, note: Called by entry ion-get}
+- {id: 'type:T:Ion.Mirror.IIonRereadTriggers', job: door, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IIonTaskSync', job: door, proposed_kind: null, note: Referenced by Host IonOperationalTerms}
+- {id: 'type:T:Ion.Mirror.IIonTransactionSync', job: door, proposed_kind: null, note: Called by Host IonOperationalInvoices}
+- {id: 'type:T:Ion.Mirror.IIonWorkOrderSync', job: door, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IOptionRow', job: stored-shape, proposed_kind: null, note: Common shape of the lookup rows; written
+    by IonMirror x5}
+- {id: 'type:T:Ion.Mirror.InvoiceDateRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.InvoiceTypeRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IonDbContext', job: store, proposed_kind: null, note: Unit of work over the ion schema; also used
+    by Writes and Customers}
+- {id: 'type:T:Ion.Mirror.IonDbContextFactory', job: wiring, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IonItemSyncReport', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IonLogSyncReport', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IonMirror', job: store, proposed_kind: repository-implementation, note: 'Writes WorkOrderRow x70,
+    TaskRow x62, LogRow x44; reads LogForm x25; called by TaskSync, referenced by Tasks IonTasks'}
+- {id: 'type:T:Ion.Mirror.IonRawProbe', job: session, proposed_kind: adapter, note: Calls IonSession x16 for entry ion-get;
+    implements IIonRawProbe}
+- {id: 'type:T:Ion.Mirror.IonTaskCensusReport', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IonTaskReferencedReport', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IonTaskSyncReport', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IonTransactionSyncReport', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IonWoGrindReport', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.IonWorkOrderSyncReport', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.ItemRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.ItemSync', job: job, proposed_kind: null, note: Writes ItemRow x30; calls IonSession x5}
+- {id: 'type:T:Ion.Mirror.LogBackfillWorker', job: job, proposed_kind: null, note: Background worker started as entry LogBackfillWorker}
+- {id: 'type:T:Ion.Mirror.LogCapture', job: job, proposed_kind: adapter, note: Calls IonSession x2}
+- {id: 'type:T:Ion.Mirror.LogConsumableRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.LogDayRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.LogFieldControl', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.LogFieldRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.LogForm', job: wire-shape, proposed_kind: dto, note: 'Record with state x23, policy x2; read by
+    IonMirror x25 and by ServiceLogs LogEdit/IonLogs'}
+- {id: 'type:T:Ion.Mirror.LogItemLine', job: wire-shape, proposed_kind: null, note: Read by ServiceLogs LogEdit x3}
+- {id: 'type:T:Ion.Mirror.LogPhotoRow', job: stored-shape, proposed_kind: null, note: ion.log_photos}
+- {id: 'type:T:Ion.Mirror.LogPhotos', job: job, proposed_kind: adapter, note: Calls IonSession x2; writes ion.log_photos columns}
+- {id: 'type:T:Ion.Mirror.LogRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.LogSync', job: job, proposed_kind: null, note: Calls IonSession x9; writes LogDayRow x6}
+- {id: 'type:T:Ion.Mirror.MirrorTaskFacts', job: outcome, proposed_kind: null, note: Read by TaskSync x14}
+- {id: 'type:T:Ion.Mirror.ProfileFieldRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.ProfileRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.RereadRequest', job: wire-shape, proposed_kind: dto, note: 'Record called by entry POST {group}/ion/logs/reread;
+    policy x1'}
+- {id: 'type:T:Ion.Mirror.RereadTrigger', job: stored-shape, proposed_kind: null, note: Alone in cluster Ion#8}
+- {id: 'type:T:Ion.Mirror.RereadTriggers', job: store, proposed_kind: null, note: Reads CustomerRereadRow x6; called by entry
+    ion log reread triggers}
+- {id: 'type:T:Ion.Mirror.ServiceRepeatRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.ServiceTypeRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.TaskRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.TaskSync', job: job, proposed_kind: null, note: 'Calls IonSession x10, IonMirror x4; policy x7'}
+- {id: 'type:T:Ion.Mirror.TransactionRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.TransactionSync', job: job, proposed_kind: null, note: 'Writes TransactionRow x42; calls IonSession
+    x4, IonReports x3'}
+- {id: 'type:T:Ion.Mirror.UserRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.WoBillingTypeRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.WoClassRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.WoDetail', job: wire-shape, proposed_kind: dto, note: Record with policy x3; called by WorkOrderSync
+    x6; writes WoLine x4}
+- {id: 'type:T:Ion.Mirror.WoLine', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.WoLineRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.WoRepeatRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.WoStatusRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.WoTermRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.WoTypeRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.WorkOrderGrindWorker', job: job, proposed_kind: null, note: Background worker started as entry WorkOrderGrindWorker}
+- {id: 'type:T:Ion.Mirror.WorkOrderRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Mirror.WorkOrderSync', job: job, proposed_kind: null, note: 'Calls IonSession x5, IonReports x4, WoDetail
+    x6; writes WorkOrderRow x8'}
+conflicts: ['Mirror reads operations.arrangement_sources (reads-table x3), a table outside the ion schema, and reads Operations
+    Cadence x5, GapBounds x3 and calls Cadence x3.', 'IonRawProbe calls IonSession x16 for entry ion-get: a raw probe of ION
+    sits in the mirror tissue, not in a gateway tissue.', LogForm and LogItemLine (shapes of an ION page) live here but are
+    called by ServiceLogs LogEdit and IonLogs for log edits (waysIn x4 to x5)., 'Mirror reads Tasks TaskForm x24 and SelectOption
+    x22 (reads, references, calls): the mirror depends on the Tasks tissue''s form shape.', 'Mirror reads Writes WriteRow
+    x11: IonDbContext reads the write ledger row, so ion.writes is part of this DbContext while WriteRow lives in Writes.',
+  'IonDbContext is used by Writes WriteBook and Customers CustomerSync (waysIn), so the store is shared across three tissues.',
+  'Cluster Ion#1 (36) sits inside this tissue; Ion#3 (15 here), Ion#4 (12 here) and Ion#5 (5 here) span into other tissues.',
+  'Job cells carry four different kinds (adapter for ItemSync, LogSync, WorkOrderSync; repository-implementation for TaskSync,
+    TransactionSync, CustomerRereads, RereadTriggers; driving-adapter for the workers) for the same job.']
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Ion/Reports
+level: tissue
+purpose: [gateway]
+summary: Reports runs ION's reports through IonSession and returns them as tables (ReportTable, ReportGrid, ColumnMapping).
+  Its only callers are the sync jobs in Customers and Mirror.
+evidence: ['waysOut.otherTissues: (root) IonSession calls x5, IonException calls x5', 'waysIn: Customers CustomerSync -> IonReports
+    x4; Mirror WorkOrderSync x4, TaskSync x3, TransactionSync x3', 'inside: IonReports reads ReportRequest x4, calls ReportTable
+    x2, ReportGrid x1, ColumnMapping x1']
+confidence: high
+chains:
+- [IonReports, ReportRequest, IonSession]
+- [IonReports, ReportGrid, ReportTable, ColumnMapping]
+cells:
+- {id: 'type:T:Ion.Reports.ColumnMapping', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Reports.IonReports', job: session, proposed_kind: adapter, note: Calls IonSession x5; policy x3; only caller-facing
+    cell}
+- {id: 'type:T:Ion.Reports.ReportGrid', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Reports.ReportRequest', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Reports.ReportTable', job: outcome, proposed_kind: null, note: null}
+conflicts: ['Cluster Ion#3 spans this tissue, (root), Customers, Mirror and Tasks.']
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Ion/ServiceBodies
+level: tissue
+purpose: [gateway]
+summary: ServiceBodies reads and saves bodies of water in ION through IonSession, using IonBody and IonBodySave. Its only
+  caller is Adapters ServiceBodies, which serves Operations.
+evidence: ['waysOut.otherTissues: (root) IonSession calls x5, IonException calls x1', 'waysIn: Ion/Adapters ServiceBodies
+    -> IonBody reads x8, IIonServiceBodies calls x2, IonBodySave calls x1', 'inside: IonServiceBodies implements IIonServiceBodies;
+    reads IonBodySave x5']
+confidence: high
+chains:
+- [ServiceBodies, IIonServiceBodies, IonServiceBodies, IonSession]
+cells:
+- {id: 'type:T:Ion.ServiceBodies.IIonServiceBodies', job: door, proposed_kind: port, note: Interface di-bound to IonServiceBodies;
+    called by Adapters ServiceBodies}
+- {id: 'type:T:Ion.ServiceBodies.IonBody', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.ServiceBodies.IonBodySave', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.ServiceBodies.IonServiceBodies', job: door-implementation, proposed_kind: null, note: Calls IonSession
+    x5}
+conflicts: [Cluster Ion#6 spans this tissue and Adapters (ServiceBodies).]
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Ion/ServiceLogs
+level: tissue
+purpose: [gateway, anti-corruption-layer]
+summary: 'ServiceLogs edits service logs in ION: IonLogs drives IonSession, and LogEdit turns a requested change (field changes,
+  item changes, failure reason, times) into an edit of the log form read from ION. Its only caller is Adapters Logs, which
+  serves Operations CorrectLog.'
+evidence: ['waysOut.otherTissues: (root) IonSession calls x6; Mirror LogForm calls x8, reads x6; LogItemLine reads x3', 'waysIn:
+    Ion/Adapters Logs -> IonLogRequest x7, IIonLogs x6, IonLogFieldChange x4', 'inside: IonLogs calls LogEdit x9; LogEdit
+    writes IonLogRequest x3, calls IonLogFieldChange x4']
+confidence: high
+chains:
+- [Logs, IIonLogs, IonLogs, LogEdit, LogForm]
+- [IonLogs, IonSession]
+cells:
+- {id: 'type:T:Ion.ServiceLogs.IIonLogs', job: door, proposed_kind: port, note: Interface di-bound to IonLogs; called by Adapters
+    Logs}
+- {id: 'type:T:Ion.ServiceLogs.IonFailureReason', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.ServiceLogs.IonLogFailure', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.ServiceLogs.IonLogFieldChange', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.ServiceLogs.IonLogItem', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.ServiceLogs.IonLogItemChange', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.ServiceLogs.IonLogRequest', job: wire-shape, proposed_kind: null, note: Request shape read by Adapters
+    Logs x7}
+- {id: 'type:T:Ion.ServiceLogs.IonLogTimes', job: wire-shape, proposed_kind: dto, note: 'Record with query x2, state x2'}
+- {id: 'type:T:Ion.ServiceLogs.IonLogs', job: door-implementation, proposed_kind: null, note: Calls IonSession x6 and LogEdit
+    x9}
+- {id: 'type:T:Ion.ServiceLogs.LogEdit', job: translator, proposed_kind: utility, note: 'policy x4, query x10; reads LogForm
+    from Mirror'}
+conflicts: ['The form this tissue edits (LogForm, LogItemLine) lives in Mirror, not here.', The name LogEdit is also an Operations
+    type (Ion/Adapters reads Operations LogEdit x5)., 'Cluster Ion#5 spans this tissue, (root), Adapters and Mirror.']
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Ion/Tasks
+level: tissue
+purpose: [gateway, anti-corruption-layer]
+summary: 'Tasks reads, creates, changes and previews ION tasks: IonTasks drives IonSession and works through TaskForm, the
+  shape of ION''s task page, producing IonTask, NewIonTask, IonTaskChange and ServedDay. Adapters Arrangements and the ion-create,
+  ion-supersede, ion-check and ion-preview entries use it.'
+evidence: ['waysOut.otherTissues: (root) IonSession calls x9, IonException calls x9; Mirror IonMirror references x2, calls
+    x1', 'waysIn: Ion/Adapters Arrangements -> IIonTasks / IonTasks x7, IonTask x8', 'waysIn: entries ion-create|ion-create-preview|ion-create-probe,
+    ion-supersede -> IIonTasks; ion-check -> IonTask, ServedDay; ion-preview -> IonTaskChange, IonTaskChangePreview', 'waysIn:
+    Ion/(root) IonSession -> TaskForm calls x6, reads x5; Ion/Mirror IonMirror -> TaskForm reads x22', 'inside: IonTasks reads
+    TaskForm x20; TaskForm reads NewIonTask x19']
+confidence: high
+chains:
+- [Arrangements, IIonTasks, IonTasks, TaskForm, NewIonTask]
+- [IonTasks, TaskForm, FormEdit, IonSession]
+- [IonTasks, IonTaskChangePreview]
+cells:
+- {id: 'type:T:Ion.Tasks.DayAssignment', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Tasks.FormEdit', job: wire-shape, proposed_kind: null, note: Read by IonSession x4}
+- {id: 'type:T:Ion.Tasks.IIonTasks', job: door, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Tasks.IonCadence', job: helper, proposed_kind: null, note: Enumeration read by Adapters Map and ArrangementTranslation}
+- {id: 'type:T:Ion.Tasks.IonTask', job: outcome, proposed_kind: dto, note: Record state x18; read by Adapters and ion-* entries;
+    writes NewIonTask x17}
+- {id: 'type:T:Ion.Tasks.IonTaskChange', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Tasks.IonTaskChangePreview', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Tasks.IonTasks', job: door-implementation, proposed_kind: null, note: Calls IonSession x9}
+- {id: 'type:T:Ion.Tasks.NewIonTask', job: wire-shape, proposed_kind: null, note: 'Read by Writes IonServiceWrites x17, written
+    by Adapters ServiceCatalog x10'}
+- {id: 'type:T:Ion.Tasks.SelectOption', job: wire-shape, proposed_kind: null, note: 'Referenced by Mirror LogForm, WoDetail'}
+- {id: 'type:T:Ion.Tasks.ServedDay', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Tasks.TaskForm', job: wire-shape, proposed_kind: dto, note: 'Record with policy x8, query x15, state x26;
+    read by IonSession, IonMirror, IonTasks'}
+- {id: 'type:T:Ion.Tasks.TaskList', job: translator, proposed_kind: utility, note: Called by IonSession x1}
+conflicts: ['TaskForm carries policy x8: a wire-shape that decides.', 'TaskForm and NewIonTask are used by IonSession in (root),
+    by IonMirror in Mirror and by IonServiceWrites in Writes, so this tissue''s shapes are shared across four tissues.', 'Tasks
+    references and calls IonMirror in Mirror (x3): the gateway reaches into the mirror.', The name ServedDay is also an Operations
+    type (Ion/Adapters reads Operations ServedDay x3)., Cluster Ion#2 (6 here) spans Adapters and Writes; Ion#3 (4 here) and
+    Ion#4 (3 here) span other tissues.]
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Ion/Writes
+level: tissue
+purpose: [gateway, published-interface]
+summary: Writes sends task and customer writes to the outside system IonServiceWrites calls, records each write in ion.writes
+  (WriteBook, WriteRow), and watches pending writes with WriteWatcher. It offers Host IIonCustomers (customer creation) and
+  calls Host back through IIonCustomerCreated.
+evidence: ['waysOut.external: IonServiceWrites -> ext:IonServiceWrites x2', 'waysOut.tables: maps-to ion.writes x12', 'waysIn:
+    Ion/Adapters Arrangements -> WriteRow writes x18, ServiceWrite reads x11, IWriteBook calls x2, IServiceWrites calls x1',
+  'waysIn: Host IonCustomerPublisher, OnboardingAccountsDoor -> IIonCustomers / IonCustomers; Host IonCustomerLinks implements
+    IIonCustomerCreated', 'waysIn: entry ''ion write watcher'' -> WriteWatcher', 'inside: WriteWatcher reads WriteRow x44,
+    writes x12; calls IonServiceWrites, IWriteBook, IIonCustomerCreated']
+confidence: medium
+chains:
+- [IonCustomers, IonCustomerRequest, IonServiceWrites, ServiceCustomer]
+- [IonCustomers, WriteBook, WriteRow]
+- [WriteWatcher, WriteBook, WriteRow]
+- [WriteWatcher, IonServiceWrites, ServiceWriteRefused]
+- [WriteWatcher, IIonCustomerCreated]
+cells:
+- {id: 'type:T:Ion.Writes.IIonCustomerCreated', job: door, proposed_kind: port, note: Interface implemented by Host IonCustomerLinks;
+    called by WriteWatcher}
+- {id: 'type:T:Ion.Writes.IIonCustomers', job: door, proposed_kind: null, note: Called by Host IonCustomerPublisher and OnboardingAccountsDoor}
+- {id: 'type:T:Ion.Writes.IIonWritesNow', job: door, proposed_kind: port, note: Implemented by WriteWatcher}
+- {id: 'type:T:Ion.Writes.IServiceWrites', job: door, proposed_kind: port, note: Di-bound to IonServiceWrites; called by Adapters
+    Arrangements and IonCustomers}
+- {id: 'type:T:Ion.Writes.IWriteBook', job: door, proposed_kind: port, note: Di-bound to WriteBook}
+- {id: 'type:T:Ion.Writes.IonCustomerAttempts', job: check, proposed_kind: utility, note: policy x1; called by IonCustomers
+    and WriteWatcher}
+- {id: 'type:T:Ion.Writes.IonCustomerRequest', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Writes.IonCustomers', job: door-implementation, proposed_kind: adapter, note: Implements IIonCustomers;
+    writes WriteRow x18; calls IonServiceWrites}
+- {id: 'type:T:Ion.Writes.IonOffices', job: helper, proposed_kind: utility, note: Called by Host IonCustomerPublisher; alone
+    in cluster Ion#9}
+- {id: 'type:T:Ion.Writes.IonServiceWrite', job: outcome, proposed_kind: null, note: Read by Host IonCustomerPublisher and
+    OnboardingVocabulary}
+- {id: 'type:T:Ion.Writes.IonServiceWrites', job: session, proposed_kind: null, note: Only cell with calls-external here;
+    send x2}
+- {id: 'type:T:Ion.Writes.IonWriteNow', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Writes.ServiceCustomer', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Writes.ServiceWrite', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Writes.ServiceWriteRefused', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Writes.ServiceWriteUnavailable', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Ion.Writes.WriteBook', job: store, proposed_kind: repository-implementation, note: Implements IWriteBook; reads
+    WriteRow and Mirror IonDbContext}
+- {id: 'type:T:Ion.Writes.WriteIdConverter', job: helper, proposed_kind: null, note: JSON converter; alone in cluster Ion#10}
+- {id: 'type:T:Ion.Writes.WriteRow', job: stored-shape, proposed_kind: null, note: ion.writes}
+- {id: 'type:T:Ion.Writes.WriteWatcher', job: job, proposed_kind: driving-adapter, note: Started by entry ion write watcher;
+    implements IIonWritesNow; policy x2}
+conflicts: ['Writes calls Operations BindArrangementSource x2 and Source x1 and reads SourceBinding: the Ion tissue invokes
+    an Operations command.', 'Writes reads Operations IonServiceOptions x2: the options for this gateway are an Operations
+    type.', 'Writes calls Host IonCustomerLinks (via IIonCustomerCreated, di-binds x1): Ion depends on a Host implementation.',
+  'Adapters Arrangements writes WriteRow directly x18 as well as through IWriteBook, so the write ledger is written from two
+    tissues.', WriteRow is read by Mirror IonDbContext x11; the ledger table is part of the mirror's DbContext., 'Four interfaces
+    here are unclassified (IIonCustomerCreated, IIonWritesNow, IServiceWrites, IWriteBook) while IIonCustomers, in the same
+    role, is classified port.', Cluster Ion#2 (18 here) spans Adapters and Tasks.]
+escalate: true
+question: The packet names the outside system only as ext:IonServiceWrites. Is it ionservice's HTTP API, a different system
+  from the ION screens that IonSession drives?
+status: draft
+---
+id: organ:Qbo
+level: organ
+purpose: [gateway, mirror]
+summary: 'Qbo is this codebase''s side of QuickBooks: QboServiceClient is its one outside call, and the Service tissue offers
+  Accounts, Billing, Host and portal entries typed doors for invoices, credits, credit memos, collections, late fees, payment
+  methods, records and customers. It also holds a qbo schema mirror (13 tables), filled in this packet only by the qbo-seed-interim
+  job.'
+evidence: ['waysOut.external: QboServiceClient -> ext:QboServiceClient x1', 'waysOut.tables: maps-to qbo.customers x19, qbo.invoices
+    x15, qbo.credit_memos x13, qbo.payments x13 and 9 more qbo.* tables; reads-table public.billing_invoices x1', 'waysIn:
+    Billing CollectInvoice, SendInvoice, WorkPastDue, InvoiceDetail, InvoiceHistory, IssueBills, ... -> QboServiceInvoices',
+  'waysIn: Accounts AccountsService, AccountOpeningDoor, AccountsDecisions, AddressPopulation -> QboCustomerPublisher; AccountOpeningFromQuickBooks,
+    QuickBooksAtSignIn -> QboCustomerReads', 'waysIn: Host DepositDoor -> QboServiceClient x3, HoldAnswer x11; entries GET
+    {group}/portal..., GET {group}/pay/{token} -> QboServiceInvoices', 'waysIn: entry qbo-seed-interim -> IQboInterimSeed,
+    InterimSeed']
+confidence: high
+chains:
+- [QboServiceInvoices, QboShapes, QboWrites, QboServiceClient]
+- [QboCustomerPublisher, QboCustomerCreation, QboCustomerTranslator, QboServiceClient]
+- [InterimSeed, QboDbContext, QboInvoiceRow]
+conflicts: ['Service and Mirror have no edge between them in the packets: the gateway does not read or write the mirror.',
+  'Qbo reads public.billing_invoices (reads-table x1), a table outside the qbo schema.', Host DepositDoor and QboPortalCustomer
+    reach QboServiceClient (the session cell) directly., 'Qbo reads many Accounts and Billing types (NewCustomer x24, PostalAddress
+    x16, QboLine x15, QboInvoiceRequest x9).', Cluster Qbo#3 spans (root) and Service; Qbo#2 spans Mirror and Sync.]
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Qbo/(root)
+level: tissue
+purpose: [wiring]
+summary: The module's composition root, called by Host Program; it reads QboServiceOptions and wires QboServiceInvoices.
+evidence: ['waysIn: Host Program -> QboModule calls x1', 'waysOut.otherTissues: Service QboServiceOptions reads x1, QboServiceInvoices
+    calls x1']
+confidence: high
+cells:
+- {id: 'type:T:Qbo.QboModule', job: wiring, proposed_kind: null, note: null}
+conflicts: [Cluster Qbo#3 spans this tissue and Service.]
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Qbo/Mirror
+level: tissue
+purpose: [mirror]
+summary: 'Mirror is the qbo schema: 13 row classes for QuickBooks customers, invoices, credit memos, payments, items, refunds,
+  journals, auth and sync cursors, under one DbContext. In the packet only Sync InterimSeed writes to it (invoices and invoice
+  lines); nothing else in Qbo reads it.'
+evidence: ['waysOut.tables: maps-to qbo.customers x19, qbo.invoices x15, qbo.credit_memos x13, qbo.payments x13, qbo.items
+    x12, qbo.refund_receipts x12, qbo.auth x6, qbo.sync_cursors x3 and more', 'waysIn: Qbo/Sync InterimSeed -> QboInvoiceRow
+    writes x22, QboInvoiceLineRow writes x18, QboDbContext reads x2', 'inside: QboDbContext reads every row class; writes
+    QboSyncCursorRow x4']
+confidence: medium
+chains:
+- [QboDbContextFactory, QboDbContext, QboInvoiceRow, QboInvoiceLineRow]
+cells:
+- {id: 'type:T:Qbo.Mirror.QboAuthRow', job: stored-shape, proposed_kind: null, note: qbo.auth; alone in cluster Qbo#6}
+- {id: 'type:T:Qbo.Mirror.QboCreditMemoLineRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboCreditMemoRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboCustomerRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboDbContext', job: store, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboDbContextFactory', job: wiring, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboInvoiceLineRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboInvoiceRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboItemRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboJournalEntryRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboJournalLineRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboPaymentApplicationRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboPaymentRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboRefundReceiptRow', job: stored-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Mirror.QboSyncCursorRow', job: stored-shape, proposed_kind: null, note: null}
+conflicts: ['Only 2 of 13 row classes (QboInvoiceRow, QboInvoiceLineRow) have a writer in the packet; the other 11 have none
+    and no tissue reads any of them.', 'QboAuthRow maps qbo.auth, a token-shaped table, inside a mirror of QuickBooks business
+    data.', 'No sync job refreshes this mirror from QuickBooks in the packet: its only writer reads public.billing_invoices.']
+escalate: true
+question: The packet shows a writer only for qbo.invoices and qbo.invoice_lines (InterimSeed). Are the other qbo tables filled
+  by a process outside this repository (for example qboservice), or are they no longer kept up to date?
+status: draft
+---
+id: tissue:Qbo/Service
+level: tissue
+purpose: [gateway, anti-corruption-layer]
+summary: Service wraps the QuickBooks outside system behind QboServiceClient and offers one class per area (invoices, credits,
+  credit memos, collections, late fees, payment methods, records, item prices, documents, customers) to Billing, Accounts,
+  Host and portal entries. QboShapes and QboCustomerTranslator turn our types (Billing QboLine, Money; Accounts NewCustomer,
+  PostalAddress) into QuickBooks shapes and back.
+evidence: ['waysOut.external: QboServiceClient -> ext:QboServiceClient x1', 'inside: every Qbo* gateway class calls or references
+    QboServiceClient; QboServiceInvoices calls QboShapes x22, QboServiceClient x10, QboWrites x6', 'waysOut.otherModules:
+    Accounts NewCustomer reads x24, PostalAddress x16; Billing QboLine reads x15, QboInvoiceRequest x9, Money x10', 'waysIn:
+    Billing use cases -> QboServiceInvoices, QboServiceCredits, QboServiceCreditMemos, QboServiceLateFees, QboServicePaymentMethods,
+    QboServiceRecords, QboServiceCollections', 'waysIn: Accounts -> QboCustomerPublisher, QboCustomerReads, QboCustomerUpdates',
+  'waysIn: Host DepositDoor -> QboServiceClient x3, HoldAnswer x11; entries GET {group}/portal/invoices etc. -> QboServiceInvoices']
+confidence: high
+chains:
+- [QboServiceInvoices, QboShapes, QboWrites, QboServiceClient]
+- [QboServiceCredits, QboShapes, QboWrites, QboServiceClient]
+- [QboServiceLateFees, QboShapes, QboWrites, QboServiceClient]
+- [QboCustomerPublisher, QboCustomerCreation, QboCustomerTranslator, QboServiceClient]
+- [QboCustomerPublisher, QboCustomerWrites, QboShapes, QboWrites, QboServiceClient]
+- [QboCustomerUpdates, QboCustomerTranslator, QboServiceClient]
+- [QboCustomerReads, QboServiceClient, QboCustomerPage]
+- [QboServiceCollections, CollectRequest, CollectLine, CollectAnswer]
+cells:
+- {id: 'type:T:Qbo.Service.CollectAnswer', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Service.CollectLine', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Service.CollectRequest', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Service.HoldAnswer', job: outcome, proposed_kind: null, note: Read by Host DepositDoor x11}
+- {id: 'type:T:Qbo.Service.HoldRequest', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Service.QboCustomerCreation', job: translator, proposed_kind: adapter, note: 'orchestration x1, policy
+    x1; calls QboCustomerTranslator and QboServiceClient'}
+- {id: 'type:T:Qbo.Service.QboCustomerPage', job: wire-shape, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Service.QboCustomerPublisher', job: door-implementation, proposed_kind: null, note: 'Called by Accounts
+    AccountsService x3, AccountOpeningDoor, AccountsDecisions, AddressPopulation'}
+- {id: 'type:T:Qbo.Service.QboCustomerReads', job: door-implementation, proposed_kind: null, note: 'Called by Accounts AccountOpeningFromQuickBooks,
+    QuickBooksAtSignIn and two OrThrow wrappers; policy x4'}
+- {id: 'type:T:Qbo.Service.QboCustomerTranslator', job: translator, proposed_kind: utility, note: 'Seven nested wire records
+    (QboCustomerBody, QboCustomerPatch, QboAddress, ...); reads Accounts NewCustomer, PostalAddress'}
+- {id: 'type:T:Qbo.Service.QboCustomerUpdates', job: door-implementation, proposed_kind: null, note: Called by Accounts QboCustomerPushes}
+- {id: 'type:T:Qbo.Service.QboCustomerWrites', job: translator, proposed_kind: adapter, note: 'Called by QboCustomerPublisher;
+    calls QboShapes, QboWrites, QboServiceClient'}
+- {id: 'type:T:Qbo.Service.QboNotConnected', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Service.QboServiceClient', job: session, proposed_kind: adapter, note: Only cell with calls-external; query
+    x24; also called directly by Host DepositDoor}
+- {id: 'type:T:Qbo.Service.QboServiceCollections', job: door-implementation, proposed_kind: null, note: Called by Billing
+    CollectInvoice}
+- {id: 'type:T:Qbo.Service.QboServiceCreditMemos', job: door-implementation, proposed_kind: null, note: Called by Billing
+    DecideDispute; policy x4}
+- {id: 'type:T:Qbo.Service.QboServiceCredits', job: door-implementation, proposed_kind: null, note: Called by Billing ApplyCredits}
+- {id: 'type:T:Qbo.Service.QboServiceDocuments', job: door-implementation, proposed_kind: null, note: No caller in the packet}
+- {id: 'type:T:Qbo.Service.QboServiceInvoices', job: door-implementation, proposed_kind: null, note: Called by about 15 Billing
+    use cases and the portal and pay entries; policy x5}
+- {id: 'type:T:Qbo.Service.QboServiceItemPrices', job: door-implementation, proposed_kind: null, note: No caller in the packet}
+- {id: 'type:T:Qbo.Service.QboServiceKeyMismatch', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Service.QboServiceLateFees', job: door-implementation, proposed_kind: null, note: Called by Billing WorkPastDue}
+- {id: 'type:T:Qbo.Service.QboServiceNotConfigured', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Service.QboServiceOptions', job: wiring, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Service.QboServicePaymentMethods', job: door-implementation, proposed_kind: null, note: 'Called by Billing
+    RefreshPaymentMethods, RemovePaymentMethod'}
+- {id: 'type:T:Qbo.Service.QboServiceRecords', job: door-implementation, proposed_kind: null, note: 'Called by Billing DeclineContext,
+    FinalCollectionRead'}
+- {id: 'type:T:Qbo.Service.QboServiceRefused', job: outcome, proposed_kind: null, note: Read by Host DepositDoor x2}
+- {id: 'type:T:Qbo.Service.QboServiceUnreachable', job: outcome, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Service.QboShapes', job: translator, proposed_kind: utility, note: 'policy x4, query x17; called by QboServiceInvoices
+    x22, QboServiceCredits x10, QboServiceLateFees x10'}
+- {id: 'type:T:Qbo.Service.QboWrites', job: helper, proposed_kind: utility, note: Calls QboServiceClient; throws/reads QboServiceRefused;
+    used by the write paths}
+conflicts: ['Host DepositDoor calls QboServiceClient directly (x3) and reads HoldAnswer x11 and QboServiceRefused x2; Host
+    QboPortalCustomer references QboServiceClient: callers outside Qbo reach the session cell, not a door.', 'Portal entries
+    (GET {group}/portal, /portal/invoices, /portal/invoices/{id}, /pay/{token}) call QboServiceInvoices directly.', 'Gateway
+    classes carry policy roles: QboServiceInvoices x5, QboServiceCreditMemos x4, QboCustomerReads x4, QboShapes x4, QboCustomerTranslator
+    x3.', 'The tissue calls Billing Collected x4, CreditScope x3, OpenCredit x2, PaymentLines x2 and Accounts CustomerNames
+    x6, QboCustomerReactivation x2: the gateway constructs or calls the callers'' own types.', QboServiceDocuments and QboServiceItemPrices
+    have no caller in the packet., No edge to the Mirror tissue., Cluster Qbo#3 spans this tissue and (root).]
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Qbo/Sync
+level: tissue
+purpose: [sync]
+summary: 'Sync holds one job, InterimSeed, started by the qbo-seed-interim entry: it reads public.billing_invoices and writes
+  qbo invoices and invoice lines into the Qbo mirror, reporting in QboSyncReport. It does not call QuickBooks.'
+evidence: ['waysIn: entry qbo-seed-interim -> IQboInterimSeed, InterimSeed; reads QboSyncReport x3', 'waysOut.tables: reads-table
+    public.billing_invoices x1', 'waysOut.otherTissues: Mirror QboInvoiceRow writes x22, QboInvoiceLineRow writes x18, QboDbContext
+    reads x2']
+confidence: medium
+chains:
+- [IQboInterimSeed, InterimSeed, QboDbContext, QboInvoiceRow, QboInvoiceLineRow]
+cells:
+- {id: 'type:T:Qbo.Sync.IQboInterimSeed', job: door, proposed_kind: null, note: null}
+- {id: 'type:T:Qbo.Sync.InterimSeed', job: job, proposed_kind: null, note: 'Reads public.billing_invoices; writes QboInvoiceRow
+    x22, QboInvoiceLineRow x18'}
+- {id: 'type:T:Qbo.Sync.QboSyncReport', job: outcome, proposed_kind: null, note: null}
+conflicts: ['The sync source is our own table public.billing_invoices, not QuickBooks: the mirror of QuickBooks is seeded
+    from local billing data.', InterimSeed is classified repository-implementation while it does a job's work.]
+escalate: true
+question: Is the interim seed (copying public.billing_invoices into qbo.invoices) a one-time bootstrap until a real QuickBooks
+  sync exists, or a standing job the business relies on?
+status: draft
+---
+id: organ:Hosting
+level: organ
+purpose: [infrastructure-shared]
+summary: 'Hosting is the shared background-work loop: modules register their recurring work with Schedule and SweeperRegistration,
+  the Sweeper worker runs it, and Heartbeats records each run for GET /health. It reaches no outside system, table or other
+  module.'
+evidence: ['waysIn: Ion IonModule, Accounts AccountsModule, Leads LeadsModule, Operations OperationsModule, Host Program ->
+    Schedule and SweeperRegistration', 'waysIn: entry GET /health -> Heartbeat x7, Heartbeats x1', 'waysIn: entry Sweeper
+    -> Sweeper; entry Asleep -> SweeperRegistration', 'waysOut: empty']
+confidence: high
+chains:
+- [SweeperRegistration, Sweeper, Schedule]
+- [Sweeper, Heartbeats, Heartbeat]
+conflicts: ['3 of 6 cells are unclassified (Heartbeat, Heartbeats, Schedule).']
+escalate: false
+question: null
+status: draft
+---
+id: tissue:Hosting/(root)
+level: tissue
+purpose: [infrastructure-shared]
+summary: 'The whole Hosting module: Schedule (interval, anchored or on-request timing), SweeperRegistration (how a module
+  adds work), Sweeper (the background worker that runs due work) and Heartbeat/Heartbeats (last-run state read by GET /health).'
+evidence: ['waysIn: IonModule -> Schedule x2; AccountsModule, LeadsModule, OperationsModule, Program -> Schedule, SweeperRegistration',
+  'waysIn: entry GET /health -> Heartbeat x7', 'inside: Sweeper reads SweeperOptions x9, calls Schedule x8, calls Heartbeat
+    x2 and Heartbeats x1; SweeperRegistration calls Sweeper']
+confidence: high
+chains:
+- [SweeperRegistration, SweeperOptions, Sweeper, Schedule]
+- [Sweeper, Heartbeats, Heartbeat]
+cells:
+- {id: 'type:T:Hosting.Heartbeat', job: outcome, proposed_kind: utility, note: 'command x2, state x7; read by GET /health
+    x7; called by Sweeper'}
+- {id: 'type:T:Hosting.Heartbeats', job: helper, proposed_kind: utility, note: Holds Heartbeat entries; read by GET /health}
+- {id: 'type:T:Hosting.Schedule', job: helper, proposed_kind: value-object, note: 'Record with factory x3 and nested variants
+    Anchored, Interval, Requested'}
+- {id: 'type:T:Hosting.Sweeper', job: job, proposed_kind: null, note: Background worker; started by entry Sweeper}
+- {id: 'type:T:Hosting.SweeperOptions', job: wiring, proposed_kind: null, note: null}
+- {id: 'type:T:Hosting.SweeperRegistration', job: wiring, proposed_kind: null, note: Nested Asleep (driving-adapter) is an
+    entry}
+conflicts: [Heartbeat (Hosting#2) and Schedule (Hosting#1) are separate clusters joined only through Sweeper.]
+escalate: false
+question: null
+status: draft

@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>codemap: jpsinternal</title>
+<meta name="claude:search" content="An interactive map of a codebase: modules as boxes joined by their calls, then each module opened into lanes of folders holding every class, coloured by its architectural kind. Click a class to see its facts, members, callers and links to the exact lines of code; click a lane for the model's draft reading of what the group is for. Like a dependency graph or architecture diagram generated from the code.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5/500.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/elkjs@0.9.3/lib/elk.bundled.js"></script>
+<style>
+:root{--bg:#f7f8f6;--fg:#1c2430;--muted:#66707d;--line:#d9dde1;--panel:#ffffff;--edge:#6b7a88;--hl:#e09a12;--soft:rgba(28,36,48,.035);
+--domain:#0b7a5c;--app:#d4761f;--port:#3b6fd4;--adapter:#7a52c7;--store:#4f6b84;--wire:#8a8f98;--other:#9a6b3d;--none:#c0392b;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#121821;--fg:#e6eaef;--muted:#9aa5b1;--line:#2b3441;--panel:#1a222c;--edge:#8a99a8;--soft:rgba(230,234,239,.04);
+--domain:#2fb38a;--app:#ec9443;--port:#6d97f0;--adapter:#a283e6;--store:#86a2bb;--wire:#9aa1aa;--other:#c49465;--none:#ef6b5d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121821;--fg:#e6eaef;--muted:#9aa5b1;--line:#2b3441;--panel:#1a222c;--edge:#8a99a8;--soft:rgba(230,234,239,.04);
+--domain:#2fb38a;--app:#ec9443;--port:#6d97f0;--adapter:#a283e6;--store:#86a2bb;--wire:#9aa1aa;--other:#c49465;--none:#ef6b5d;color-scheme:dark}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;display:grid;grid-template-rows:auto 1fr;grid-template-columns:1fr 360px;height:100%;overflow:hidden}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:9px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:15px;margin:0;font-weight:600;white-space:nowrap}
+h1 small{font-weight:400;color:var(--muted);font-family:"IBM Plex Mono",monospace;font-size:11.5px;margin-left:6px}
+.crumbs{display:flex;gap:6px;align-items:center;font-size:13px}
+.crumbs a{color:var(--fg);cursor:pointer;text-decoration:none;border-bottom:1px dotted var(--muted)}
+.crumbs span{color:var(--muted)}
+input[type=search]{font:inherit;padding:5px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg);width:220px}
+button,select{font:inherit;font-size:12px;padding:4px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg);cursor:pointer}
+button.on{border-color:var(--hl);box-shadow:inset 0 0 0 1px var(--hl)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--hl);outline-offset:2px}
+.spacer{flex:1}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);grid-column:1/-1;padding:6px 16px;border-bottom:1px solid var(--line)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.legend i.dash{background:transparent!important;border:1.5px dashed var(--none);width:7px;height:7px}
+body{grid-template-rows:auto auto 1fr}
+#viz{min-width:0;min-height:0;position:relative;overflow:hidden}
+#viz svg{width:100%;height:100%;display:block;cursor:grab} #viz svg:active{cursor:grabbing}
+#sug{position:absolute;top:4px;left:0;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:6px;max-height:320px;overflow:auto;min-width:320px;box-shadow:0 6px 20px rgba(0,0,0,.12);display:none}
+#sug div{padding:5px 10px;cursor:pointer;font-family:"IBM Plex Mono",monospace;font-size:12px;display:flex;gap:8px;justify-content:space-between}
+#sug div:hover,#sug div.act{background:var(--soft)}
+#sug div span{color:var(--muted);font-family:"IBM Plex Sans";font-size:11px}
+.lane rect.bg{fill:var(--soft);stroke:var(--line);stroke-width:1;rx:8}
+.lane text.lt{font-size:11.5px;font-weight:600;fill:var(--fg);letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+.lane text.lp{font-size:11px;fill:var(--muted);cursor:pointer}
+.lane text.sec{font-size:10px;fill:var(--muted);letter-spacing:.05em;text-transform:uppercase}
+.lane.sel rect.bg{stroke:var(--hl);stroke-width:2}
+.cell{cursor:pointer}
+.cell rect.box{fill:var(--panel);stroke:var(--line);stroke-width:1;rx:4}
+.cell rect.stripe{rx:2}
+.cell text{font-family:"IBM Plex Mono",monospace;font-size:11px;fill:var(--fg);pointer-events:none}
+.cell text.badge{font-family:"IBM Plex Sans";font-size:10px;fill:var(--muted)}
+.cell.un rect.box{stroke:var(--none);stroke-dasharray:4 3;stroke-width:1.3}
+.cell.stub{opacity:.45}
+.cell:hover rect.box{stroke:var(--hl)}
+.cell.sel rect.box{stroke:var(--hl);stroke-width:2.4;stroke-dasharray:none}
+.cell.nb rect.box{stroke:var(--fg);stroke-width:1.6}
+.cell.chain rect.box{stroke:var(--hl);stroke-width:2.2;stroke-dasharray:none}
+.dim .cell:not(.sel):not(.nb):not(.chain){opacity:.16}
+.edge{fill:none;stroke-width:1.4;stroke-opacity:.75}
+.edge.out{stroke:var(--hl)} .edge.in{stroke:var(--edge);stroke-dasharray:4 3}
+.edge.chain{stroke:var(--hl);stroke-width:2.6;stroke-opacity:.95}
+.mod rect.frame{fill:var(--panel);stroke:var(--line);stroke-width:1.2;rx:10;cursor:pointer}
+.mod:hover rect.frame{stroke:var(--hl)}
+.mod text{pointer-events:none}
+.mod .mn{font-size:14px;font-weight:600;fill:var(--fg)}
+.mod .ms{font-size:11px;fill:var(--muted)}
+.medge{fill:none;stroke:var(--edge);stroke-opacity:.28}
+.medge.hot{stroke:var(--hl);stroke-opacity:.9}
+.ext rect{fill:none;stroke:var(--line);stroke-dasharray:3 3;rx:8}
+.ext text{font-size:11px;fill:var(--muted);font-family:"IBM Plex Mono",monospace}
+aside{border-left:1px solid var(--line);padding:14px 16px 24px;overflow:auto;min-height:0}
+aside h2{font-size:15px;margin:0 0 2px;font-family:"IBM Plex Mono",monospace;font-weight:500;word-break:break-all}
+aside .full{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted);word-break:break-all;margin-bottom:8px}
+aside .kind{display:inline-block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:2px 7px;border-radius:4px;color:#fff;margin:2px 4px 2px 0}
+aside .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;border:1px solid var(--line);margin:2px 4px 2px 0;color:var(--muted)}
+aside .tag.warn{border-color:var(--none);color:var(--none)}
+aside h3{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:16px 0 6px;font-weight:600}
+aside p{margin:4px 0;line-height:1.45}
+aside .box{border-left:3px solid var(--app);background:var(--soft);padding:7px 10px;border-radius:0 6px 6px 0;margin:8px 0;line-height:1.45}
+aside .box b{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:2px;color:var(--muted)}
+aside .box.model{border-left-color:var(--adapter)}
+aside .box.q{border-left-color:var(--none)}
+aside ul{margin:4px 0;padding-left:0;list-style:none}
+aside li{padding:2px 0;font-size:12.5px;line-height:1.4}
+aside li code,aside code{font-family:"IBM Plex Mono",monospace;font-size:11.5px}
+aside a{color:var(--port);cursor:pointer;text-decoration:none}
+aside a:hover{text-decoration:underline}
+aside .mrow{display:flex;gap:6px;align-items:baseline;font-size:12px;padding:2px 0;border-bottom:1px solid var(--soft)}
+aside .mrow code{flex:1;word-break:break-all}
+aside .mrow span{font-size:10.5px;color:var(--muted);white-space:nowrap}
+aside .nb{display:flex;gap:6px;justify-content:space-between;font-size:12px;padding:2px 0}
+aside .nb span{color:var(--muted);font-size:11px;white-space:nowrap}
+aside .chain{font-family:"IBM Plex Mono",monospace;font-size:11.5px;padding:4px 6px;border-radius:5px;cursor:pointer;margin:3px 0;border:1px solid var(--line)}
+aside .chain:hover,aside .chain.on{border-color:var(--hl)}
+aside .muted{color:var(--muted)}
+.stats{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0}
+.stats div{font-size:11px;color:var(--muted)} .stats b{display:block;font-size:16px;color:var(--fg);font-weight:600}
+
+.dimf .part:not(.on){opacity:.28} .dimf .conv:not(.on),.dimf .clabel:not(.on){opacity:.08}
+.conv{fill:none;stroke:var(--domain);stroke-opacity:.7;cursor:pointer} .conv.on{stroke:var(--hl);stroke-opacity:1}
+.conv.ext{stroke:var(--muted);stroke-dasharray:4 3;stroke-width:1.2;cursor:default}
+.clabel{font-size:12px;fill:var(--fg);cursor:pointer;paint-order:stroke;stroke:var(--bg);stroke-width:4px} .clabel.on{fill:var(--hl)}
+.part{cursor:pointer} .part rect.box{fill:var(--panel);stroke:var(--domain);stroke-width:1.4;rx:10}
+.part.workshop rect.box{stroke:var(--muted);stroke-dasharray:5 4} .part.clock rect.box{stroke:#ba7517}
+.part.registry rect.box{stroke:var(--domain);fill:color-mix(in srgb,var(--domain) 8%,var(--panel))}
+.part rect.pill{fill:color-mix(in srgb,var(--adapter) 14%,var(--panel));stroke:var(--adapter);stroke-width:1.2}
+.part:hover rect{stroke:var(--hl)}
+.part .pn,.partner .pn{font-size:15px;font-weight:600;fill:var(--fg)} .part .pp,.machine .pp,.partner .pp{font-size:12.5px;fill:var(--fg)}
+.part .pc,.machine .pc,text.pc{font-size:11px;fill:var(--muted)} .part .role{font-size:10.5px;fill:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.part .cap{font-size:12.5px;fill:var(--fg)} .part .capn{font-size:11px;fill:var(--muted)} .capdot{fill:var(--domain)}
+.part .door{fill:none;stroke:var(--muted);stroke-width:1.2}
+.clockb{fill:none;stroke:#ba7517;stroke-width:1.4}
+.outside rect{fill:none;stroke:var(--muted);stroke-dasharray:4 3;rx:6} .outside text{font-size:10.5px;fill:var(--muted);font-family:"IBM Plex Mono",monospace}
+.machine rect.mbox{fill:var(--panel);stroke:var(--line);rx:10} .machine .mn{font-size:14px;font-weight:600;fill:var(--fg)}
+.chip{cursor:pointer} .chip rect{fill:var(--bg);stroke:var(--line);rx:4} .chip rect.stripe{stroke:none} .chip:hover rect:first-child{stroke:var(--hl)}
+.chip.un rect:first-child{stroke:var(--none);stroke-dasharray:3 2} .chip text{font-family:"IBM Plex Mono",monospace;font-size:11px;fill:var(--fg);pointer-events:none}
+.chip.mat rect{fill:color-mix(in srgb,var(--domain) 10%,var(--panel));stroke:var(--domain)}
+.sec2{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;fill:var(--muted);font-weight:600}
+.doorg{cursor:pointer} .doorg rect{fill:var(--panel);stroke:var(--muted);rx:5} .doorg text{font-size:11.5px;fill:var(--fg);font-family:"IBM Plex Mono",monospace} .doorg.other rect{stroke-dasharray:4 3}
+.partner{cursor:pointer} .partner rect{fill:var(--panel);stroke:var(--domain)} .partner.gateway rect{stroke:var(--adapter)} .partner:hover rect{stroke:var(--hl)}
+.store{cursor:pointer} .store path,.store ellipse{fill:var(--panel);stroke:var(--store);stroke-width:1.3} .store.read path,.store.read ellipse{stroke-dasharray:4 3;fill:none}
+.store .pn{font-size:13px;font-weight:600;fill:var(--fg)}
+#ahp{fill:var(--domain)}
+
+.sym{cursor:pointer} .sym rect.body{fill:var(--panel);stroke:var(--line);stroke-width:1.2;rx:5}
+.sym.station rect.body,.sym.machine.main rect.body{stroke:var(--domain);stroke-width:1.6}
+.sym.machine.start rect.body{stroke:var(--hl);stroke-width:2.4} .sym.machine.parts rect.body{stroke-dasharray:4 3}
+.sym.gateway rect.body{stroke:var(--adapter);stroke-width:1.4} .sym .bar{stroke:var(--adapter);stroke-width:1.4}
+.sym.workshop rect.body{stroke:var(--muted);stroke-dasharray:5 4}
+.sym:hover rect.body,.sym:hover path{stroke:var(--hl)}
+.sym .st{font-size:13.5px;font-weight:600;fill:var(--fg)} .sym .ss{font-size:11.5px;fill:var(--muted)} .sym .sp{font-size:12.5px;fill:var(--fg)}
+.sym .tag2{font-size:10px;letter-spacing:.06em;text-transform:uppercase;fill:var(--muted)}
+.sym.store path,.sym.store ellipse{fill:var(--panel);stroke:var(--store);stroke-width:1.4} .sym.store.read path,.sym.store.read ellipse{stroke-dasharray:4 3}
+.sym.flag path,.sym.outside path{fill:var(--panel);stroke:var(--adapter);stroke-width:1.3} .sym.outside path{stroke:var(--muted);stroke-dasharray:4 3}
+.sym.flag.station path,.sym.flag.registry path{stroke:var(--domain)} .sym.flag.clock path{stroke:#ba7517}
+.sym.door path{fill:var(--bg);stroke:var(--fg);stroke-width:1.2} .sym.door.dim path{stroke:var(--muted);stroke-dasharray:4 3}
+.sym.frame rect.frame{fill:color-mix(in srgb,var(--fg) 3%,transparent);stroke:var(--line);stroke-width:1.2;rx:10}
+.sym.frame.gateway rect.frame{stroke:var(--adapter);stroke-dasharray:6 4} .sym.frame .ft{font-size:14px;font-weight:600;fill:var(--fg)} .sym.frame .fs{font-size:12px;fill:var(--muted)}
+.wire{fill:none;stroke:var(--domain);stroke-opacity:.85;cursor:pointer} .wire:hover{stroke:var(--hl);stroke-opacity:1}
+.dimf .sym:not(.on){opacity:.18} .dimf .wire:not(.on){opacity:.05} .wire.on{stroke-opacity:1}
+.wire.trig{stroke:var(--muted);stroke-opacity:.55} .wire.trig.schedule{stroke:#ba7517;stroke-opacity:.8}
+.wire.st{stroke:var(--store)} .wire.st.read{stroke-dasharray:6 4} .wire.st.maps{stroke-dasharray:1.5 3;stroke-linecap:round}
+.wire.ox{stroke:var(--adapter);stroke-dasharray:4 3} .wire.cv{stroke:var(--domain);stroke-opacity:.5}
+.sym.door.trig.schedule path{stroke:#ba7517} .sym.door.trig.operator path{stroke:var(--muted)}
+.wire.db{stroke:var(--store);stroke-dasharray:5 3} .wire.db.w{stroke-dasharray:none} .wire.thin{stroke:var(--adapter);stroke-opacity:.7} .wire.ext{stroke:var(--muted);stroke-dasharray:3 3}
+.wlabel{font-size:11.5px;fill:var(--fg);paint-order:stroke;stroke:var(--bg);stroke-width:4px;cursor:pointer;font-family:"IBM Plex Mono",monospace}
+.rail line{stroke-width:2.2} .rail .tap{stroke-width:1.4} .rail{cursor:pointer} .rl{font-size:11.5px;font-weight:600;letter-spacing:.03em}
+.offsheet path{fill:var(--panel);stroke:var(--adapter);stroke-width:1.3} .offsheet .tap{stroke-width:1.3}
+#uc{max-width:260px}
+
+.pframe{fill:none;stroke:var(--line);stroke-width:1.5;rx:16} .pband{fill:var(--soft);stroke:none} .pline.pipe{stroke:var(--store);stroke-width:2.2} .pline.pipe.m{stroke-dasharray:2 4;stroke-linecap:round}
+.pconsole{cursor:pointer} .pconsole rect{fill:var(--bg);stroke:var(--muted);stroke-width:1.2} .pconsole text{font-size:10.5px;fill:var(--fg);font-family:"IBM Plex Mono",monospace}
+.preads text{cursor:pointer} .ptank.on path,.ptank.on ellipse{stroke:var(--hl);stroke-width:2.2} .pdim .ptank:not(.on){opacity:.3}
+.plane{fill:none;stroke:var(--line);stroke-dasharray:2 6;rx:10} .pplumb{stroke:var(--line);stroke-dasharray:1 5;stroke-width:1.2} .proom{fill:none;stroke:var(--muted);stroke-dasharray:6 4;rx:10}
+.pzone{font-size:11px;letter-spacing:.08em;fill:var(--muted);font-weight:600} .pruler{font-size:12px;fill:var(--muted);letter-spacing:.05em}
+.prail{stroke:#ba7517;stroke-width:2.5;stroke-dasharray:8 5} .prl{font-size:12px;font-weight:600;fill:#ba7517;cursor:pointer}
+.prack{cursor:pointer} .prack rect{fill:var(--panel);stroke:#ba7517;stroke-width:1.2;rx:6} .prack .ptap{stroke:#ba7517;stroke-width:1.2;stroke-dasharray:3 3}
+.pt{font-size:12.5px;font-weight:600;fill:var(--fg)} .pl{font-size:11px;fill:var(--muted)} .pp{font-size:12.5px;fill:var(--fg)} .ptag{font-size:10px;letter-spacing:.06em;text-transform:uppercase;fill:var(--muted)}
+.pcap{font-size:12.5px;fill:var(--fg);cursor:pointer} .pcap:hover{fill:var(--hl)}
+.pdoor{cursor:pointer} .pdoor path{fill:var(--panel);stroke:var(--fg);stroke-width:1.2} .pdoor.operator path{stroke:var(--muted);stroke-dasharray:5 3}
+.ppart{cursor:pointer} .ppart rect{fill:var(--panel);stroke:var(--domain);stroke-width:1.8}
+.ppart.shop rect{stroke:var(--muted);stroke-dasharray:5 4;stroke-width:1.2} .ppart.gateway rect{stroke:var(--adapter);stroke-width:1.6} .pwall{stroke:var(--adapter);stroke-width:2}
+.ppart .pbus{fill:color-mix(in srgb,var(--domain) 16%,var(--panel));stroke:var(--domain);stroke-width:1.6}
+.ppart:hover rect{stroke:var(--hl)}
+.pline{fill:none;stroke-opacity:.8;cursor:pointer} .pline.door{stroke:var(--fg);stroke-opacity:.28} .pline.door.operator{stroke-dasharray:5 3}
+.pline.job{stroke:#ba7517;stroke-width:1.5;stroke-dasharray:4 3} .pline.conv{stroke:var(--domain)} .pline.out{stroke:var(--adapter);stroke-width:1.3}
+.wt{width:100%;font-size:11px;border-collapse:collapse;margin:2px 0 8px} .wt td{padding:1px 4px;vertical-align:top} .wk{display:inline-block;min-width:18px;text-align:center;color:#fff;border-radius:3px;font-weight:600} .wk.ask{background:#378add} .wk.tell{background:#d85a30} .wk.tellr{background:#a3501f}
+.pio-rule{stroke:var(--line)} .pio-l{font-size:9.5px;font-weight:700;letter-spacing:.06em;fill:var(--muted)} .pio.in .pio-l{fill:#378add} .pio.out .pio-l{fill:#d85a30} .pio-t{font-size:11px;fill:var(--fg)} .iob{margin:4px 0 8px}
+.swk{font-size:11.5px;font-weight:700} .swk.ask{fill:#378add} .swk.chg{fill:#d85a30} .smach{display:none} .smachon .smach{display:inline} .se.touch{stroke:var(--muted);stroke-dasharray:1 4;stroke-linecap:round;stroke-width:2} .sl.touch{fill:var(--muted);font-weight:400} .sn.nb rect{fill:var(--soft);stroke:var(--fg);stroke-width:1.5}
+.stab path{fill:var(--bg);stroke:var(--muted);stroke-width:1.1} .stab.schedule path{stroke:#ba7517} .stab.operator path{stroke-dasharray:4 2} .snl.s{font-size:10.5px}
+.sn > rect,.sn > path{fill:var(--panel);stroke:var(--fg);stroke-width:1.2} .sn.module rect{stroke-width:2} .sn.outside rect{stroke:var(--adapter);stroke-dasharray:5 3} .sn.in path{stroke:var(--muted)} .sn.in.schedule path{stroke:#ba7517} .sn{cursor:default}
+.snt{font-size:18px;font-weight:700;fill:var(--fg)} .snt2{font-size:13px;font-weight:600;fill:var(--fg)} .snk{font-size:9.5px;font-weight:700;letter-spacing:.07em;fill:var(--muted)} .snl{font-size:11.5px;fill:var(--fg)} .snh{font-size:12px;font-weight:700;fill:var(--fg)} .snf{font-size:10.5px;fill:var(--muted)}
+.se{fill:none;stroke:var(--edge);stroke-opacity:.75} .se.pair{stroke:var(--domain)} .se.request,.se.operator{stroke:var(--muted);stroke-opacity:.5} .se.schedule{stroke:#ba7517;stroke-dasharray:4 3} .se.out{stroke:var(--adapter)} .se.shared{stroke:#c0392b;stroke-dasharray:6 4;stroke-width:1.6}
+.sl{font-size:11px;font-weight:600;fill:var(--fg);paint-order:stroke;stroke:var(--bg);stroke-width:4px} .sl.pair{fill:var(--domain)} .sl.shared{fill:#c0392b} .sl.out{fill:var(--adapter)}
+.stok{pointer-events:none} .stok.ask{stroke:#378add;stroke-width:1.6} .stok.chg{fill:#d85a30} .stoks.off{display:none}
+.sdim .sn:not(.on){opacity:.18} .sdim .se:not(.on),.sdim .sl:not(.on),.sdim .stok:not(.on){opacity:.06} .se.on{stroke-opacity:1}
+.btop{font-size:26px;font-weight:700;fill:var(--fg)} .bband{font-size:10px;font-weight:700;letter-spacing:.09em;fill:var(--muted)}
+.bcol .bbody{fill:var(--panel);stroke:var(--fg);stroke-width:2} .bcol.ghost .bbody{stroke-dasharray:3 4;stroke-width:1.4} .bcol.chg .bbody{stroke:#d85a30} .bcol.ask .bbody{stroke:#378add}
+.bkick{font-size:9.5px;font-weight:700;letter-spacing:.07em;fill:var(--muted)} .btitle{font-size:17.5px;font-weight:700;fill:var(--fg)} .bname{font-size:15.5px;font-weight:700;fill:var(--fg)} .bname.s{font-size:12.5px}
+.btxt{font-size:11px;fill:var(--muted)} .btxt.f{font-size:11.5px;fill:var(--fg)} .btxt.mut{fill:var(--muted)} .btxt.in{fill:var(--fg)} .btxt.red{fill:#c0392b;font-weight:600} .btxt.mod{fill:var(--domain)} .btxt.out{fill:var(--adapter)} .bfootn{font-size:10.5px;fill:var(--muted)}
+.bmark{font-size:11.5px;font-weight:700} .bmark.ask{fill:#378add} .bmark.chg{fill:#d85a30}
+.bbar .bslab{fill:var(--panel);stroke:var(--fg);stroke-width:1.3} .bbar .bedge{fill:var(--domain)} .bbar.keep .bedge{fill:var(--store)} .bbar.keep.tbl .bslab{stroke-dasharray:3 3} .bbar.out .bslab{stroke:var(--adapter);stroke-dasharray:6 4} .bbar.out .bedge{fill:var(--adapter)}
+.bout rect{fill:var(--panel);stroke:var(--adapter);stroke-dasharray:6 4;stroke-width:1.3}
+.bleg{fill:none;stroke:var(--domain);stroke-width:3;stroke-linecap:round} .bpass{fill:none;stroke:var(--domain);stroke-opacity:.35;stroke-width:2;stroke-dasharray:2 5} .bbar.help .bedge{fill:var(--muted)} .bbar.help .bslab{stroke-dasharray:8 3} .bleg.both{stroke-width:3} .bfoot{fill:var(--domain)}
+.bplate > rect:first-child{fill:var(--bg);stroke:var(--domain);stroke-width:1.4} .bchip.ask{fill:#378add} .bchip.chg{fill:#d85a30} .bchip.tw{fill:#a3162b;stroke:#a3162b;stroke-width:2} .bchip.tr{fill:var(--bg);stroke:#a3162b;stroke-width:1.6;stroke-dasharray:4 2} .bchip.n{fill:var(--soft);stroke:var(--line)} .bchip.dir{fill:none}
+.bchipt{font-size:11px;font-weight:700;fill:#fff;pointer-events:none} .bchipt.n{fill:var(--fg);font-weight:600} .bchipt.tr{fill:#a3162b} .bchipt.dir{fill:var(--fg);font-size:13px}
+.btab path{fill:var(--bg);stroke:var(--fg);stroke-width:1.2} .btab.operator path{stroke-dasharray:4 2} .btab.schedule path{stroke:#ba7517} .btab.module path{stroke:var(--domain);stroke-width:1.6}
+.bth{font-size:11.5px;font-weight:700;fill:var(--fg)} .btl{font-size:10.5px;fill:var(--fg)} .baxis{stroke:var(--muted);stroke-width:1.2;fill:none} .baxt{font-size:10.5px;fill:var(--muted);font-style:italic}
+.bdim .bcol:not(.on),.bdim .bbar:not(.on){opacity:.22} .bdim .bplate:not(.on),.bdim .bleg:not(.on),.bdim .bfoot:not(.on),.bdim .bpass:not(.on){opacity:.08}
+.lchip{border-radius:3px} .lchip.ask{background:#378add} .lchip.chg{background:#d85a30} .lchip.tw{background:#a3162b} .lchip.tr{background:transparent;border:1.6px dashed #a3162b}
+.scond{font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--fg)} .snum{font-size:10.5px;fill:var(--muted);font-weight:700} .sguide{stroke:var(--line);stroke-width:1} .slife{stroke:var(--line);stroke-width:1.2;stroke-dasharray:3 4} .sbr{stroke:var(--muted);stroke-width:1.2} .sline{stroke:var(--line)}
+.pwire{cursor:pointer} .pwire text{font-size:10px;font-weight:600;fill:#fff;pointer-events:none} .pwseg.ask{fill:#378add} .pwseg.tell{fill:#d85a30} .pwseg.tellr{fill:#a3501f}
+.ptok{pointer-events:none} .ptok.ask{stroke:#378add;stroke-width:1.6} .ptok.tell{fill:#d85a30} .ptok.tellr{stroke:#fff;stroke-width:.8}
+.ptoks.off{display:none} .pdim .ptok:not(.on),.pdim .pwire:not(.on){opacity:.08} .pshared{fill:#c0392b;font-weight:600}
+.pchev{fill:var(--domain);stroke:var(--domain);stroke-width:1.2} .pchev.pull{fill:var(--bg)} .pchev.both{fill:var(--panel)}
+.poutside rect{fill:none;stroke:var(--muted);stroke-dasharray:4 3;rx:4} .poutside text{font-size:10.5px;fill:var(--muted);font-family:"IBM Plex Mono",monospace}
+.pcol{font-size:11px;fill:var(--fg);cursor:pointer} .pcolline,.prowline{stroke:var(--line);stroke-width:1}
+.ptank{cursor:pointer} .ptank path,.ptank ellipse{fill:var(--panel);stroke:var(--store);stroke-width:1.2}
+.pcell{cursor:pointer} .pcell rect{fill:var(--panel);stroke:var(--store);stroke-width:1.6} .pcell.w rect{fill:var(--store)} .pcell .half{fill:var(--store)}
+.pcell.m rect,.pcell.rm rect{stroke-dasharray:2.5 2} .pcell text{font-size:12px;font-weight:600;fill:var(--store)}
+.pdim .ppart:not(.on),.pdim .prack:not(.on){opacity:.25} .pdim .pline:not(.on),.pdim .pchev:not(.on){opacity:.07} .pdim .pcell:not(.on){opacity:.2}
+.pline.on{stroke:var(--hl);stroke-opacity:1} .pchev.on{stroke:var(--hl)} .pcolline.on,.prowline.on{stroke:var(--hl);stroke-width:1.5} .pcol.on{fill:var(--hl);font-weight:600}
+.mline{fill:none;stroke:var(--hl);stroke-width:5;stroke-opacity:.85;stroke-linecap:round} .mline.drop{stroke-width:3} .mline.drop.read{stroke-dasharray:6 5}
+.mstop{fill:var(--bg);stroke:var(--hl);stroke-width:3} .mstop.start{fill:var(--hl)} .mcell{fill:none;stroke:var(--hl);stroke-width:2.5} .mcell.read{stroke-dasharray:4 3}
+.hint{position:absolute;bottom:10px;left:16px;font-size:11px;color:var(--muted);pointer-events:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>codemap<small id="stamp"></small></h1>
+  <div class="crumbs" id="crumbs"></div>
+  <div class="spacer"></div>
+  <div style="position:relative"><input type="search" id="q" placeholder="Find a class, table, entry…" autocomplete="off"><div id="sug"></div></div>
+  <select id="uc" title="Focus on one use case"></select>
+  <select id="color" title="What the colour shows">
+    <option value="kind">Colour: kind</option>
+    <option value="job">Colour: job in its group</option>
+    <option value="layer">Colour: layer match</option>
+  </select>
+  <button id="stubs" title="Show classes that only serve stand-ins (stubOnly)">Stand-ins hidden</button>
+  <button id="motion" title="Moving tokens along the conveyors">Motion on</button>
+  <button id="theme" title="Light or dark">◐</button>
+</header>
+<div class="legend" id="legend"></div>
+<main id="viz"><svg id="svg"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L9 5L1 9z" fill="context-stroke"/></marker><marker id="ahs" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M9 1L1 5L9 9z" fill="context-stroke"/></marker></defs></svg><div class="hint" id="hint"></div></main>
+<aside id="panel"></aside>
+<script>
+const DATA = /*__DATA__*/null;
+const N = DATA.nodes, E = DATA.edges, G = DATA.groups;
+const byId = new Map(N.map((n, i) => [n.id, i]));
+N.forEach((n, i) => n.i = i);
+const outE = N.map(() => []), inE = N.map(() => []);
+for (const e of E) { outE[e[0]].push(e); inE[e[1]].push(e); }
+const commit = (DATA.meta.commit || '').slice(0, 7);
+document.getElementById('stamp').textContent = commit ? '@' + commit : '';
+const gh = (f, a, b) => f ? `${DATA.meta.repo}/blob/${DATA.meta.commit || 'main'}/${f}` + (a ? `#L${a}` + (b && b !== a ? `-L${b}` : '') : '') : null;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ------------------------------------------------------------ kinds and colours
+const FAM = {
+  'aggregate-root':'domain','entity':'domain','value-object':'domain','domain-event':'domain','domain-service':'domain',
+  'application-service':'app','query-handler':'app','command':'app','read-model':'app','dto':'app',
+  'port':'port','repository':'port',
+  'adapter':'adapter','driving-adapter':'adapter','repository-implementation':'store','persistence-model':'store','unit-of-work':'store',
+  'composition-root':'wire','configuration':'wire','background-worker':'adapter',
+  'mapper':'other','utility':'other','enumeration':'other','exception':'other','none':'other','unclassified':'none'};
+const FAMLABEL = {domain:'Domain model',app:'Use cases & data',port:'Ports',adapter:'Adapters & entry handlers',store:'Storage',wire:'Wiring',other:'Mappers, helpers, enums',none:'Unclassified'};
+const JOBFAM = {session:'adapter',translator:'other','wire-shape':'app',store:'store','stored-shape':'store',job:'adapter',door:'port','door-implementation':'adapter',check:'domain',rule:'domain',outcome:'app',wiring:'wire',helper:'other','stand-in':'wire'};
+const css = v => getComputedStyle(document.documentElement).getPropertyValue('--' + v).trim();
+let colorBy = 'kind', showStubs = false;
+function fam(n) {
+  if (colorBy === 'job') return n.job ? (JOBFAM[n.job.j] || 'other') : 'none';
+  if (colorBy === 'layer') return n.lm === false ? 'none' : 'store';
+  return FAM[n.k] || 'other';
+}
+function legend() {
+  const L = document.getElementById('legend');
+  if (colorBy === 'layer') { L.innerHTML = `<span><i style="background:${css('store')}"></i>in the layer its kind belongs to</span><span><i style="background:${css('none')}"></i>kind and layer disagree (a fact, not a fault)</span>`; return; }
+  if (colorBy === 'job') { L.innerHTML = Object.entries({session:'adapter',translator:'other','wire-shape':'app',store:'store',door:'port',check:'domain',wiring:'wire'}).map(([j,f]) => `<span><i style="background:${css(f)}"></i>${j}</span>`).join('') + `<span><i style="background:${css('none')}"></i>no group reading yet</span>`; return; }
+  L.innerHTML = Object.entries(FAMLABEL).map(([f, l]) => f === 'none' ? `<span><i class="dash"></i>${l}</span>` : `<span><i style="background:${css(f)}"></i>${l}</span>`).join('') +
+    `<span style="margin-left:auto">click a class for its facts · click a lane title for the group's reading · drag to pan, scroll to zoom</span>`;
+}
+
+// ------------------------------------------------------------ svg + zoom
+const svg = d3.select('#svg'), root = svg.append('g');
+const zoom = d3.zoom().scaleExtent([0.08, 4]).on('zoom', ev => root.attr('transform', ev.transform));
+svg.call(zoom).on('dblclick.zoom', null);
+let view = {level: 'all', module: null}, sel = null, chainOn = null;
+
+function fit(w, h, pad = 30) {
+  const W = svg.node().clientWidth, H = svg.node().clientHeight;
+  const k = Math.min(W / (w + pad * 2), H / (h + pad * 2), 1.2);
+  svg.call(zoom.transform, d3.zoomIdentity.translate((W - w * k) / 2, Math.max(pad, (H - h * k) / 2)).scale(k));
+}
+function crumbs() {
+  const c = document.getElementById('crumbs');
+  const u = view.level === 'usecase' ? ucById.get(view.module) : null;
+  if (view.level === 'steps') {
+    const cl = ((DATA.factory.steps || {classes: {}}).classes[view.module]) || {}, m = cl.module, mc = (((DATA.factory.inside || {})[m] || {}).machines || []).find(x => x.classes.includes(view.module));
+    c.innerHTML = `<a data-go="f">System</a> <span>›</span> <a data-go="in">${esc(m)}</a>` + (mc ? ` <span>›</span> <a data-go="mc">${esc(mc.name)}</a>` : '') + ` <span>›</span> <b>${esc(cl.class)}</b>`;
+    c.querySelector('[data-go=in]').onclick = () => go('inside', m);
+    const a = c.querySelector('[data-go=mc]'); if (a) a.onclick = () => go('machine', m + '/' + mc.name);
+  } else if (view.level === 'machine') {
+    const k = view.module, m = k.slice(0, k.indexOf('/')), n = k.slice(k.indexOf('/') + 1);
+    c.innerHTML = `<a data-go="f">System</a> <span>›</span> <a data-go="in">${esc(m)}</a> <span>›</span> <b>${esc(n)}</b>`;
+    c.querySelector('[data-go=in]').onclick = () => go('inside', m);
+  } else c.innerHTML = `<a data-go="f">System</a>` + (u ? ` <span>›</span> <a data-go="s2">${esc(u.module)}</a> <span>›</span> <b>${esc(u.machine)}</b>` :
+    view.module ? (view.level === 'module' ? ` <span>›</span> <a data-go="s">${esc(view.module)}</a> <span>›</span> <b>every class</b>` : ` <span>›</span> <b>${esc(view.module)}</b>`) : '');
+  const s3 = c.querySelector('[data-go=s2]'); if (s3) s3.onclick = () => go('station', u.module);
+  c.querySelector('[data-go=f]').onclick = () => go('story');
+  const s2 = c.querySelector('[data-go=s]'); if (s2) s2.onclick = () => go('inside', view.module);
+}
+
+// ------------------------------------------------------------ overview: modules and what lies outside
+function drawAll() {
+  root.selectAll('*').remove(); sel = null;
+  const mods = DATA.modules.map(m => {
+    const cells = N.filter(n => n.g === 'type' && n.m === m && !n.p);
+    const fams = d3.rollup(cells, v => v.length, n => FAM[n.k] || 'other');
+    const org = G['organ:' + m];
+    return {m, n: cells.length, un: cells.filter(n => n.k === 'unclassified').length, fams, org, w: 230, h: 104};
+  });
+  const mi = new Map(mods.map((d, i) => [d.m, i]));
+  const link = new Map();
+  for (const e of E) {
+    const a = N[e[0]], b = N[e[1]];
+    if (a.g !== 'type' || b.g !== 'type' || !a.m || !b.m || a.m === b.m) continue;
+    const k = a.m + '>' + b.m; link.set(k, (link.get(k) || 0) + e[3]);
+  }
+  const links = [...link].map(([k, v]) => { const [s, t] = k.split('>'); return {source: mi.get(s), target: mi.get(t), v, s, t}; });
+  // deterministic layout: fixed seed positions, fixed number of ticks
+  mods.forEach((d, i) => { const a = i / mods.length * 2 * Math.PI; d.x = 520 * Math.cos(a); d.y = 340 * Math.sin(a); });
+  const sim = d3.forceSimulation(mods).stop()
+    .force('link', d3.forceLink(links).distance(260).strength(l => Math.min(0.6, Math.log10(l.v + 1) / 6)))
+    .force('charge', d3.forceManyBody().strength(-2600))
+    .force('collide', d3.forceCollide(150)).force('x', d3.forceX(0).strength(.04)).force('y', d3.forceY(0).strength(.06));
+  for (let i = 0; i < 400; i++) sim.tick();
+  const x0 = d3.min(mods, d => d.x) - 140, y0 = d3.min(mods, d => d.y) - 80;
+  mods.forEach(d => { d.x -= x0; d.y -= y0; });
+  const W = d3.max(mods, d => d.x) + 140, H = d3.max(mods, d => d.y) + 80;
+  const lw = d3.scaleLog().domain([1, d3.max(links, l => l.v) || 2]).range([0.8, 9]);
+  root.append('g').selectAll('path').data(links).join('path').attr('class', 'medge')
+    .attr('stroke-width', l => lw(l.v))
+    .attr('d', l => { const a = mods[l.source.index ?? l.source], b = mods[l.target.index ?? l.target];
+      const dx = b.x - a.x, dy = b.y - a.y, dr = Math.hypot(dx, dy) * 1.6; return `M${a.x},${a.y}A${dr},${dr} 0 0,1 ${b.x},${b.y}`; })
+    .append('title').text(l => `${l.s} → ${l.t}: ${l.v} calls/references`);
+  const g = root.append('g').selectAll('g').data(mods).join('g').attr('class', 'mod')
+    .attr('transform', d => `translate(${d.x - d.w / 2},${d.y - d.h / 2})`).on('click', (ev, d) => go('module', d.m))
+    .on('mouseenter', (ev, d) => root.selectAll('.medge').classed('hot', l => l.s === d.m || l.t === d.m))
+    .on('mouseleave', () => root.selectAll('.medge').classed('hot', false));
+  g.append('rect').attr('class', 'frame').attr('width', d => d.w).attr('height', d => d.h);
+  g.append('text').attr('class', 'mn').attr('x', 12).attr('y', 22).text(d => d.m);
+  g.append('text').attr('class', 'ms').attr('x', 12).attr('y', 40).text(d => `${d.n} classes · ${d.un} unclassified`);
+  g.append('text').attr('class', 'ms').attr('x', 12).attr('y', 56).text(d => d.org ? (d.org.purpose || []).join(' + ') : 'no group reading yet');
+  g.each(function (d) {
+    let x = 12; const bw = d.w - 24, gg = d3.select(this);
+    for (const f of Object.keys(FAMLABEL)) {
+      const v = d.fams.get(f) || 0; if (!v) continue; const w = bw * v / d.n;
+      gg.append('rect').attr('x', x).attr('y', 70).attr('width', Math.max(w - 1, 1)).attr('height', 12).attr('rx', 2)
+        .attr('fill', f === 'none' ? 'transparent' : css(f)).attr('stroke', f === 'none' ? css('none') : 'none').attr('stroke-dasharray', '2 2')
+        .append('title').text(`${FAMLABEL[f]}: ${v}`);
+      x += w;
+    }
+  });
+  fit(W, H);
+  document.getElementById('hint').textContent = 'Line width = calls and references between modules. Hover a module to see its lines; click to open it.';
+  panelAll(mods);
+}
+function panelAll(mods) {
+  const P = document.getElementById('panel');
+  const ext = N.filter(n => n.g === 'external'), tbl = N.filter(n => n.g === 'table');
+  const schemas = d3.rollup(tbl, v => v.length, n => n.n.split('.')[0]);
+  P.innerHTML = `<h2>jpsinternal</h2><div class="full">commit ${esc(DATA.meta.commit || '?')}</div>
+  <div class="stats"><div><b>${DATA.modules.length}</b>modules</div><div><b>${DATA.meta.counts.types}</b>classes</div><div><b>${DATA.meta.counts.entries}</b>entries</div><div><b>${N.filter(n=>n.g==='type'&&n.k==='unclassified').length}</b>unclassified</div></div>
+  <p class="muted">Everything here was extracted from the code by instruments (Roslyn, EF Core, Postgres's own SQL parser). Kinds come from rules; anything a model read is marked <i>draft</i>.</p>
+  <h3>Modules</h3><ul>${mods.slice().sort((a,b)=>b.n-a.n).map(d => `<li><a data-mod="${esc(d.m)}">${esc(d.m)}</a> <span class="muted">${d.n} · ${d.org ? esc((d.org.purpose||[]).join(' + ')) : ''}</span></li>`).join('')}</ul>
+  <h3>Outside systems reached</h3><ul>${ext.map(n => `<li><code>${esc(n.n)}</code> <span class="muted">from ${inE[n.i].map(e => esc(N[e[0]].n)).filter((v,i,a)=>a.indexOf(v)===i).join(', ')}</span></li>`).join('')}</ul>
+  <h3>Database schemas</h3><ul>${[...schemas].sort((a,b)=>b[1]-a[1]).map(([s,v]) => `<li><code>${esc(s)}</code> <span class="muted">${v} tables</span></li>`).join('')}</ul>`;
+  P.querySelectorAll('[data-mod]').forEach(a => a.onclick = () => go('module', a.dataset.mod));
+}
+
+// ------------------------------------------------------------ module: lanes of tissues
+const LANE_ORDER = ['Presentation', 'Application', 'Domain', 'Infrastructure'];
+let layout = null;
+function drawModule(m) {
+  root.selectAll('*').remove(); sel = null; chainOn = null;
+  const cells = N.filter(n => n.g === 'type' && n.m === m && !n.p && (showStubs || !n.so));
+  const entries = N.filter(n => n.g === 'entry' && n.m === m);
+  const byT = d3.group(cells, n => n.t);
+  const tnames = [...byT.keys()].sort((a, b) => {
+    const ia = LANE_ORDER.indexOf(a), ib = LANE_ORDER.indexOf(b);
+    if (ia >= 0 || ib >= 0) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    if (a === '(root)') return -1; if (b === '(root)') return 1; return a.localeCompare(b);
+  });
+  const lanes = [];
+  if (entries.length) lanes.push({t: '(entries)', title: 'Entries', cells: entries, sub: 'routes, commands, workers'});
+  for (const t of tnames) { const gg = G[`tissue:${m}/${t}`]; lanes.push({t, title: t, cells: byT.get(t), group: gg, sub: gg ? (gg.purpose || []).join(' + ') : ''}); }
+  // outside lane: tables, external systems and other modules this module touches
+  const ids = new Set(cells.concat(entries).map(n => n.i)), outside = new Map(), other = new Map();
+  for (const n of cells) for (const e of outE[n.i].concat(inE[n.i])) {
+    const o = N[e[0] === n.i ? e[1] : e[0]]; if (ids.has(o.i)) continue;
+    if (o.g === 'table' || o.g === 'external') outside.set(o.i, o);
+    else if (o.g === 'type' && o.m !== m) other.set(o.m, (other.get(o.m) || 0) + e[3]);
+  }
+  const outsideCells = [...outside.values()].sort((a, b) => (a.g + a.n).localeCompare(b.g + b.n));
+  if (outsideCells.length) lanes.push({t: '(outside)', title: 'Outside', cells: outsideCells, sub: 'tables and outside systems'});
+
+  const CW = 200, CH = 24, GAP = 6, PADX = 14, TOP = 56;
+  let x = 0; const pos = new Map();
+  for (const L of lanes) {
+    const order = Object.keys(FAMLABEL);
+    const secs = d3.groups(L.cells, n => n.g === 'type' ? n.k : n.g).sort((a, b) => {
+      const fa = order.indexOf(FAM[a[0]] || 'other'), fb = order.indexOf(FAM[b[0]] || 'other'); return fa - fb || a[0].localeCompare(b[0]); });
+    const total = L.cells.length + secs.length * 1.2;
+    const cols = Math.max(1, Math.min(6, Math.ceil(total / 26)));
+    L.x = x; L.w = cols * (CW + GAP) - GAP + PADX * 2; L.secs = [];
+    let y = TOP, col = 0;
+    for (const [k, items] of secs) {
+      items.sort((a, b) => a.n.localeCompare(b.n));
+      L.secs.push({k, y, n: items.length}); y += 16;
+      items.forEach((n, i) => {
+        const c = i % cols, r = Math.floor(i / cols);
+        pos.set(n.i, {x: x + PADX + c * (CW + GAP), y: y + r * (CH + GAP), lane: L.t});
+      });
+      y += Math.ceil(items.length / cols) * (CH + GAP) + 10;
+    }
+    L.h = y + 6; x += L.w + 26;
+  }
+  const H = d3.max(lanes, L => L.h) || 200;
+  layout = {pos, lanes, m, CW, CH, other};
+
+  const lg = root.append('g').selectAll('g').data(lanes).join('g').attr('class', 'lane');
+  lg.append('rect').attr('class', 'bg').attr('x', L => L.x).attr('y', 0).attr('width', L => L.w).attr('height', H);
+  lg.append('text').attr('class', 'lt').attr('x', L => L.x + 14).attr('y', 22).text(L => `${L.title} · ${L.cells.length}`)
+    .on('click', (ev, L) => selectLane(L));
+  lg.append('text').attr('class', 'lp').attr('x', L => L.x + 14).attr('y', 39).text(L => L.sub || (L.t.startsWith('(') ? '' : 'no group reading yet'))
+    .on('click', (ev, L) => selectLane(L));
+  lg.each(function (L) { d3.select(this).selectAll('text.sec').data(L.secs).join('text').attr('class', 'sec')
+    .attr('x', L.x + 14).attr('y', s => s.y + 9).text(s => `${s.k} · ${s.n}`); });
+
+  root.append('g').attr('id', 'edges');
+  const cg = root.append('g').attr('id', 'cells').selectAll('g').data([...pos.keys()].map(i => N[i])).join('g')
+    .attr('class', n => 'cell' + (n.g === 'type' && n.k === 'unclassified' ? ' un' : '') + (n.so ? ' stub' : ''))
+    .attr('transform', n => `translate(${pos.get(n.i).x},${pos.get(n.i).y})`)
+    .on('click', (ev, n) => { ev.stopPropagation(); select(n.i); });
+  cg.append('rect').attr('class', 'box').attr('width', CW).attr('height', CH);
+  cg.append('rect').attr('class', 'stripe').attr('x', 0).attr('y', 0).attr('width', 4).attr('height', CH);
+  cg.append('text').attr('x', 10).attr('y', 16).text(n => { const t = n.g === 'external' ? '⇢ ' + n.n : n.n; return t.length > 24 ? t.slice(0, 23) + '…' : t; });
+  cg.append('text').attr('class', 'badge').attr('x', CW - 6).attr('y', 16).attr('text-anchor', 'end')
+    .text(n => [n.lm === false ? '≠' : '', n.md && n.k === 'unclassified' ? '?' : '', n.job ? '•' : ''].join(''));
+  cg.append('title').text(n => `${n.n}\n${n.g === 'type' ? n.k + (n.s ? ' / ' + n.s : '') : n.g}${n.job ? '\njob: ' + n.job.j : ''}`);
+  recolor();
+  svg.on('click', () => clearSel());
+  const Wt = x - 26, VW = svg.node().clientWidth, VH = svg.node().clientHeight;
+  const k = Math.max(0.45, Math.min(1, (VH - 40) / H, (VW - 40) / Wt > 1 ? 1 : Math.max((VH - 40) / H, 0.45)));
+  svg.call(zoom.transform, d3.zoomIdentity.translate(20, 16).scale(k));
+  document.getElementById('hint').textContent = '≠ kind sits outside its usual layer · ? the model has a draft kind · • has a job from the group reading · dashed = unclassified';
+  panelModule(m, lanes, other);
+}
+function recolor() {
+  root.selectAll('.cell rect.stripe').attr('fill', n => n.g === 'type' ? css(fam(n)) : n.g === 'entry' ? css('adapter') : n.g === 'table' ? css('store') : css('wire'));
+  legend();
+}
+function panelModule(m, lanes, other) {
+  const P = document.getElementById('panel'), org = G['organ:' + m];
+  const cells = N.filter(n => n.g === 'type' && n.m === m && !n.p);
+  P.innerHTML = `<h2>${esc(m)}</h2><div class="full">module (organ)</div>
+  <div class="stats"><div><b>${cells.length}</b>classes</div><div><b>${cells.filter(n=>n.k==='unclassified').length}</b>unclassified</div><div><b>${cells.filter(n=>n.lm===false).length}</b>outside usual layer</div><div><b>${cells.filter(n=>n.so).length}</b>stand-in only</div></div>
+  ${org ? groupHtml(org) : `<p class="muted">No group reading for this module yet (S4 tissue level has run on Ion, Qbo and Hosting).</p>`}
+  <h3>Lanes</h3><ul>${lanes.map(L => `<li><a data-lane="${esc(L.t)}">${esc(L.title)}</a> <span class="muted">${L.cells.length}${L.sub ? ' · ' + esc(L.sub) : ''}</span></li>`).join('')}</ul>
+  <h3>Other modules it touches</h3><ul>${[...other].sort((a,b)=>b[1]-a[1]).map(([o,v]) => `<li><a data-mod="${esc(o)}">${esc(o)}</a> <span class="muted">${v} calls/references either way</span></li>`).join('') || '<li class="muted">none</li>'}</ul>`;
+  P.querySelectorAll('[data-mod]').forEach(a => a.onclick = () => go('module', a.dataset.mod));
+  P.querySelectorAll('[data-lane]').forEach(a => a.onclick = () => selectLane(layout.lanes.find(L => L.t === a.dataset.lane)));
+  wireChains(P);
+}
+function groupHtml(g) {
+  return `<div class="box model"><b>Group reading · ${esc((g.purpose||[]).join(' + '))} · ${esc(g.confidence)} · ${esc(g.status || 'draft')}</b>${esc(g.summary)}</div>
+  ${(g.evidence||[]).length ? `<h3>Evidence it cites</h3><ul>${g.evidence.map(e => `<li><code>${esc(e)}</code></li>`).join('')}</ul>` : ''}
+  ${(g.chains||[]).length ? `<h3>Chains (click to trace)</h3>${g.chains.map((c, i) => `<div class="chain" data-chain='${esc(JSON.stringify(c))}'>${c.map(esc).join(' → ')}</div>`).join('')}` : ''}
+  ${(g.conflicts||[]).length ? `<h3>Facts that do not fit</h3><ul>${g.conflicts.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+  ${g.escalate && g.question ? `<div class="box q"><b>Question for a person</b>${esc(g.question)}</div>` : ''}`;
+}
+function wireChains(P) {
+  P.querySelectorAll('.chain').forEach(d => d.onclick = () => {
+    P.querySelectorAll('.chain').forEach(x => x.classList.toggle('on', x === d && !d.classList.contains('on')));
+    traceChain(d.classList.contains('on') ? JSON.parse(d.dataset.chain) : null);
+  });
+}
+function selectLane(L) {
+  if (!L) return;
+  root.selectAll('.lane').classed('sel', d => d === L);
+  const P = document.getElementById('panel'), g = L.group;
+  const jobs = d3.rollup(L.cells.filter(n => n.job), v => v.length, n => n.job.j);
+  P.innerHTML = `<h2>${esc(layout.m)} / ${esc(L.title)}</h2><div class="full">${L.t.startsWith('(') ? esc(L.sub) : 'tissue: the classes in this folder'}</div>
+  ${g ? groupHtml(g) : (L.t.startsWith('(') ? '' : '<p class="muted">No group reading for this tissue yet.</p>')}
+  ${jobs.size ? `<h3>Jobs inside it</h3><ul>${[...jobs].sort((a,b)=>b[1]-a[1]).map(([j,v]) => `<li>${esc(j)} <span class="muted">${v}</span></li>`).join('')}</ul>` : ''}
+  <h3>Classes</h3><ul>${L.cells.slice().sort((a,b)=>a.n.localeCompare(b.n)).map(n => `<li><a data-i="${n.i}">${esc(n.n)}</a> <span class="muted">${esc(n.g === 'type' ? n.k : n.g)}${n.job ? ' · ' + esc(n.job.j) : ''}</span></li>`).join('')}</ul>`;
+  P.querySelectorAll('[data-i]').forEach(a => a.onclick = () => select(+a.dataset.i));
+  wireChains(P);
+}
+
+// ------------------------------------------------------------ selection: a cell, its neighbours, its facts
+function clearSel() {
+  sel = null; root.select('#edges').selectAll('*').remove();
+  root.classed('dim', false); root.selectAll('.cell').classed('sel', false).classed('nb', false).classed('chain', false);
+}
+function curve(a, b) {
+  const {CW, CH} = layout, x1 = a.x + CW / 2, y1 = a.y + CH / 2, x2 = b.x + CW / 2, y2 = b.y + CH / 2;
+  const mx = (x1 + x2) / 2, bend = a.lane === b.lane ? 70 : 0;
+  return `M${x1},${y1}C${mx + bend},${y1} ${mx + bend},${y2} ${x2},${y2}`;
+}
+function select(i) {
+  const n = N[i];
+  if (n.g === 'type' && n.p) return select(byId.get(n.p));
+  if (n.m && (view.level !== 'module' || view.module !== n.m) && n.g !== 'table' && n.g !== 'external') { go('module', n.m); }
+  else if (view.level !== 'module' && (n.g === 'table' || n.g === 'external')) { panelNode(n); return; }
+  if (!layout || !layout.pos.has(i)) { if (n.so && !showStubs) { showStubs = true; stubBtn(); go('module', n.m); } else { panelNode(n); return; } }
+  clearSel(); sel = i;
+  const P = layout.pos, me = P.get(i), eg = root.select('#edges'), nb = new Set();
+  for (const [list, dir] of [[outE[i], 'out'], [inE[i], 'in']]) for (const e of list) {
+    const o = dir === 'out' ? e[1] : e[0]; const p = P.get(o); if (!p) continue; nb.add(o);
+    eg.append('path').attr('class', 'edge ' + dir).attr('d', dir === 'out' ? curve(me, p) : curve(p, me))
+      .append('title').text(`${N[e[0]].n} ${e[2]} ${N[e[1]].n} ×${e[3]}`);
+  }
+  root.classed('dim', true);
+  root.selectAll('.cell').classed('sel', d => d.i === i).classed('nb', d => nb.has(d.i));
+  centerOn(me);
+  panelNode(n);
+}
+function centerOn(p) {
+  const t = d3.zoomTransform(svg.node()), W = svg.node().clientWidth, H = svg.node().clientHeight;
+  const sx = p.x * t.k + t.x, sy = p.y * t.k + t.y;
+  if (sx < 40 || sx > W - 240 || sy < 40 || sy > H - 40) {
+    const k = Math.max(t.k, 0.55);
+    svg.transition().duration(450).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - p.x * k, H / 2 - p.y * k).scale(k));
+  }
+}
+function traceChain(names) {
+  clearSel(); if (!names) return;
+  const P = layout.pos, idsIn = [...P.keys()];
+  const find = nm => idsIn.find(i => N[i].n === nm);
+  const seq = names.map(find), eg = root.select('#edges');
+  for (let k = 0; k + 1 < seq.length; k++) if (seq[k] != null && seq[k + 1] != null)
+    eg.append('path').attr('class', 'edge chain').attr('d', curve(P.get(seq[k]), P.get(seq[k + 1])));
+  root.classed('dim', true);
+  root.selectAll('.cell').classed('chain', d => seq.includes(d.i));
+}
+function rolesHtml(ro) {
+  const order = ['policy','command','query','load','save','send','orchestration','factory','mapper','handler','procedure','constructor','state','composition'];
+  return Object.entries(ro || {}).sort((a,b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([r,v]) => `<span class="tag">${esc(r)} ${v}</span>`).join('');
+}
+function nbList(list, dir, n) {
+  const agg = new Map();
+  for (const e of list) { const o = dir === 'out' ? e[1] : e[0]; const k = o + '|' + e[2]; agg.set(k, (agg.get(k) || 0) + e[3]); }
+  const rows = [...agg].map(([k, v]) => { const [o, ty] = k.split('|'); return {o: +o, ty, v}; }).sort((a, b) => b.v - a.v);
+  if (!rows.length) return '<li class="muted">none</li>';
+  return rows.slice(0, 60).map(r => { const o = N[r.o]; const where = o.m && o.m !== n.m ? o.m + ' · ' : '';
+    const label = o.g === 'external' ? `outside system (via ${o.n})` : o.g === 'table' ? `table ${o.n}` : o.g === 'entry' ? `entry ${o.n}` : o.n;
+    return `<div class="nb"><a data-i="${o.i}">${esc(label)}</a><span>${esc(where)}${esc(r.ty)} ×${r.v}</span></div>`; }).join('') + (rows.length > 60 ? `<li class="muted">… ${rows.length - 60} more</li>` : '');
+}
+function panelNode(n) {
+  const P = document.getElementById('panel'); const link = gh(n.f, n.a, n.b);
+  if (n.g !== 'type') {
+    P.innerHTML = `<h2>${esc(n.n)}</h2><div class="full">${esc(n.g)}${n.k ? ' · ' + esc(n.k) : ''}${n.m ? ' · ' + esc(n.m) : ''}</div>
+    ${link ? `<p><a href="${link}" target="_blank" rel="noopener">${esc(n.f)}:${n.a}</a></p>` : ''}
+    <h3>Reaches</h3>${nbList(outE[n.i], 'out', n)}<h3>Reached by</h3>${nbList(inE[n.i], 'in', n)}`;
+  } else {
+    const nested = N.filter(x => x.p === n.id);
+    const f = FAM[n.k] || 'other';
+    P.innerHTML = `<h2>${esc(n.n)}</h2><div class="full">${esc(n.full)}</div>
+    <div><span class="kind" style="background:${n.k === 'unclassified' ? css('none') : css(f)}">${esc(n.k)}${n.s ? ' / ' + esc(n.s) : ''}</span>
+      <span class="tag" title="${esc(n.rule)}">rule ${esc(n.rid)}</span>${n.tk ? `<span class="tag">${esc(n.tk)}</span>` : ''}
+      ${n.lm === false ? `<span class="tag warn" title="kind usually lives in ${esc(n.xl)}">in ${esc(n.l)}, kind usually ${esc(n.xl)}</span>` : `<span class="tag">${esc(n.l)}</span>`}
+      ${n.so ? '<span class="tag warn">serves stand-ins only</span>' : ''}</div>
+    <p class="muted" style="font-size:12px">${esc(n.rule)}</p>
+    ${n.job ? `<div class="box model"><b>Job in its group (draft)</b>${esc(n.job.j)}${n.job.pk ? ` · proposed kind <b style="display:inline;text-transform:none">${esc(n.job.pk)}</b>` : ''}${n.job.note ? `<br><span class="muted">${esc(n.job.note)}</span>` : ''}</div>` : ''}
+    ${n.md ? `<div class="box model"><b>Model's reading (draft · ${esc(n.md.cf)})</b>${esc(n.md.k)}${n.md.s ? ' / ' + esc(n.md.s) : ''}: ${esc(n.md.why)}</div>${n.md.q ? `<div class="box q"><b>Question for a person</b>${esc(n.md.q)}</div>` : ''}` : ''}
+    ${link ? `<p><a href="${link}" target="_blank" rel="noopener">${esc(n.f)}:${n.a}-${n.b}</a> <span class="muted">${(n.b - n.a + 1) || ''} lines${n.c ? ' · cluster ' + esc(n.c) : ''}</span></p>` : ''}
+    <h3>Member roles</h3><div>${rolesHtml(n.ro)}</div>
+    ${n.hb.length ? `<h3>Held by</h3><ul>${n.hb.map(h => `<li><code>${esc(h[0])}.${esc(h[2])}</code> <span class="muted">${esc(h[1])}${h[3] ? ' · as a collection' : ''}</span></li>`).join('')}</ul>` : ''}
+    ${n.bw.length ? `<h3>Registered when</h3><ul>${n.bw.map(b => `<li><code>${esc(b)}</code></li>`).join('')}</ul>` : ''}
+    <h3>Uses / reaches</h3>${nbList(outE[n.i], 'out', n)}
+    <h3>Used by</h3>${nbList(inE[n.i], 'in', n)}
+    ${nested.length ? `<h3>Nested types</h3><ul>${nested.map(x => `<li><code>${esc(x.n)}</code> <span class="muted">${esc(x.k)}</span></li>`).join('')}</ul>` : ''}
+    <h3>Members</h3>${n.mem.map(mm => `<div class="mrow"><code>${mm[3] ? `<a href="${gh(n.f, mm[3])}" target="_blank" rel="noopener">${esc(mm[0])}</a>` : esc(mm[0])}</code><span>${esc(mm[1])}${mm[2].length ? ' · ' + mm[2].map(esc).join(', ') : ''}</span></div>`).join('')}`;
+  }
+  P.querySelectorAll('[data-i]').forEach(a => a.onclick = () => select(+a.dataset.i));
+}
+
+/*__FACTORY__*/
+/*__SCHEMATIC__*/
+/*__PLANT__*/
+// ------------------------------------------------------------ search
+const qi = document.getElementById('q'), sug = document.getElementById('sug');
+let hits = [], act = 0;
+qi.addEventListener('input', () => {
+  const q = qi.value.trim().toLowerCase(); if (!q) { sug.style.display = 'none'; return; }
+  hits = N.filter(n => n.n.toLowerCase().includes(q) && !n.p).sort((a, b) => (a.n.toLowerCase().indexOf(q) - b.n.toLowerCase().indexOf(q)) || a.n.length - b.n.length).slice(0, 40);
+  act = 0; renderSug();
+});
+function renderSug() {
+  sug.innerHTML = hits.map((n, k) => `<div class="${k === act ? 'act' : ''}" data-k="${k}">${esc(n.n)}<span>${esc(n.m || n.g)} · ${esc(n.g === 'type' ? n.k : n.g)}</span></div>`).join('');
+  sug.style.display = hits.length ? 'block' : 'none';
+  sug.querySelectorAll('div').forEach(d => d.onmousedown = () => pick(+d.dataset.k));
+}
+function pick(k) { const n = hits[k]; if (!n) return; sug.style.display = 'none'; qi.blur(); select(n.i); }
+qi.addEventListener('keydown', ev => {
+  if (ev.key === 'ArrowDown') { act = Math.min(act + 1, hits.length - 1); renderSug(); ev.preventDefault(); }
+  if (ev.key === 'ArrowUp') { act = Math.max(act - 1, 0); renderSug(); ev.preventDefault(); }
+  if (ev.key === 'Enter') pick(act);
+  if (ev.key === 'Escape') { sug.style.display = 'none'; }
+});
+qi.addEventListener('blur', () => setTimeout(() => sug.style.display = 'none', 150));
+
+// ------------------------------------------------------------ controls, routing
+document.getElementById('color').onchange = ev => { colorBy = ev.target.value; recolor(); };
+function stubBtn() { const b = document.getElementById('stubs'); b.textContent = showStubs ? 'Stand-ins shown' : 'Stand-ins hidden'; b.classList.toggle('on', showStubs); }
+document.getElementById('stubs').onclick = () => { showStubs = !showStubs; stubBtn(); if (view.level === 'module') drawModule(view.module); };
+document.getElementById('theme').onclick = () => {
+  const d = document.documentElement, dark = d.dataset.theme ? d.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark'; if (view.level === 'module') recolor(); else go(view.level, view.module);
+};
+function factoryLegend(level) {
+  const sw = (cls, txt) => `<span>${cls}${txt}</span>`;
+  const box = c => `<i style="background:transparent;border:1.5px solid ${c};width:12px;height:9px"></i>`;
+  const pill = `<i style="background:transparent;border:1.5px solid ${css('adapter')};border-radius:6px;width:14px"></i>`;
+  const dash = `<i style="background:transparent;border:1.5px dashed ${css('muted')};width:12px;height:9px"></i>`;
+  const line = `<i style="background:${css('domain')};height:3px;width:16px;vertical-align:2px"></i>`;
+  const clock = `<i style="background:transparent;border:1.5px solid #ba7517;border-radius:50%"></i>`;
+  if (level === 'station') return sw(box(css('line')), 'machine: a group of commands that work together') + sw(`<i style="background:${css('domain')}"></i>`, 'what it works on: aggregates, entities') +
+    sw(dash, 'doors from outside') + sw(line, 'conveyor to another module, arrow follows the goods') + sw(`<i style="background:transparent;border:1.5px solid ${css('store')};border-radius:3px"></i>`, 'storeroom (dashed: reads another module\'s tables)') +
+    `<span style="margin-left:auto">machine names and goods names are a model's draft reading</span>`;
+  return sw(box(css('domain')), 'station: does the company\'s work') + sw(pill, 'dock: talks to a system we don\'t own') + sw(dash, 'outside system, or a self-contained workshop') +
+    sw(line, 'conveyor: arrow follows the goods, width = how much crosses') + sw(clock, 'woken by the clock') +
+    `<span style="margin-left:auto">plates and goods names are a model's draft reading of the facts</span>`;
+}
+const ucSlug = id => id.replace(/[^A-Za-z0-9]+/g, '-').replace(/-+$/, '');
+function go(level, module) {
+  view = {level, module: module || null}; crumbs();
+  const hash = level === 'steps' ? 'st-' + encodeURIComponent(module) : level === 'machine' ? 'mc-' + encodeURIComponent(module) : level === 'inside' ? 'in-' + encodeURIComponent(module) : level === 'factory' ? 'plant' : level === 'module' ? encodeURIComponent(module) + '-classes' : level === 'station' ? encodeURIComponent(module) : level === 'usecase' ? 'uc-' + ucSlug(module) : '';
+  try { history.replaceState(null, '', '#' + hash); } catch (e) {}
+  if (level !== 'module' && !['story', 'inside', 'machine', 'steps'].includes(level)) document.getElementById('legend').innerHTML = schematicLegend(level);
+  document.getElementById('color').style.display = level === 'module' ? '' : 'none';
+  document.getElementById('stubs').style.display = level === 'module' ? '' : 'none';
+  if (level === 'module') drawModule(module);
+  else if (level === 'station') drawStationSheet(module);
+  else if (level === 'usecase') drawUseCase(module);
+  else if (level === 'line') drawTop();
+  else if (level === 'context') drawContext();
+  else if (level === 'factory') drawPlant();
+  else if (level === 'inside') drawInside(module);
+  else if (level === 'machine') drawMachine(module);
+  else if (level === 'steps') drawSteps(module);
+  else drawSystem();
+}
+function schematicLegend(level) {
+  if (level === 'story') return `<span><i style="background:transparent;border:1.5px solid var(--fg);width:14px;height:9px;border-radius:3px"></i>module</span><span><i style="background:transparent;border:1.5px solid var(--muted);width:12px;height:9px;border-radius:0 6px 6px 0"></i>way in: web routes, ⌘ commands, timed jobs</span><span><i style="background:transparent;border:1.5px dashed var(--adapter);width:14px;height:9px"></i>outside system</span><span style="color:#378add;font-weight:600">? asks: data comes back, nothing changes</span><span style="color:#d85a30;font-weight:600">! changes something</span><span style="color:#c0392b;font-weight:600">- - reads another module's tables directly</span><span>arrow: from the caller · thicker: more calls</span>`;
+  const sw = (i, t) => `<span>${i}${t}</span>`;
+  const box = c => `<i style="background:transparent;border:1.5px solid ${c};width:12px;height:9px"></i>`;
+  const line = (c, dash) => `<i style="background:transparent;border-top:2px ${dash ? 'dashed' : 'solid'} ${c};height:0;width:18px;border-radius:0;vertical-align:3px"></i>`;
+  const flag = `<i style="background:transparent;border:1.5px solid ${css('adapter')};width:12px;height:9px;border-radius:0 6px 6px 0"></i>`;
+  const cyl = `<i style="background:transparent;border:1.5px solid ${css('store')};border-radius:5px/3px"></i>`;
+  const common = sw(line(css('domain')), 'wire: hand-off, arrow follows the goods') + sw(flag, 'flag: another sheet (click to open)') + sw(cyl, 'storeroom (dashed: another module\'s tables)');
+  if (level === 'usecase') return sw(box(css('hl')), 'where the use case starts') + sw(box(css('domain')), 'machine it reaches') + sw(`<i style="background:transparent;border:1.5px dashed ${css('adapter')};width:12px;height:9px"></i>`, 'classes reached outside a machine') + common + sw(line(css('store'), false), 'writes') + sw(line(css('store'), true), 'reads');
+  if (level === 'station') return sw(`<i style="background:transparent;border:1.5px solid var(--fg);width:12px;height:9px;border-radius:0 6px 6px 0"></i>`, 'door') + sw(box(css('domain')), 'machine') + common;
+  if (level === 'factory') return sw(line(css('store')), 'pipe: writes to a store') + `<span><i style="background:transparent;border-top:2px dotted ${css('store')};height:0;width:18px;border-radius:0;vertical-align:3px"></i>through EF (direction unknown)</span><span>reads: tags under a module</span>` +
+    `<span><i style="background:transparent;border:1.5px solid var(--fg);width:12px;height:9px;border-radius:0 6px 6px 0"></i>web door</span><span>⌘ console port: operator commands</span>` +
+    sw(line(css('domain')), 'conveyor: arrow from the caller') + sw(`<i style="background:#378add"></i>`, '? asks: data back, nothing changes') + sw(`<i style="background:#a3501f"></i>`, '!↩ tells and hears back') + sw(`<i style="background:#d85a30"></i>`, '! tells: changes something, nothing back') + `<span style="color:#c0392b;font-weight:600">reads X's tables directly: bypasses the port</span>` + sw(`<i style="background:transparent;border:1.5px solid #ba7517;border-radius:50%"></i>`, 'scheduled job') +
+    sw(`<i style="background:${css('hl')};height:4px;width:18px;vertical-align:2px"></i>`, 'metro: a traced use case') + `<span style="margin-left:auto">plates and capability names: draft reading</span>`;
+  if (level === 'context') return sw(`<i style="background:transparent;border:1.5px solid var(--fg);width:12px;height:9px;border-radius:0 6px 6px 0"></i>`, 'web routes') +
+    sw(`<i style="background:transparent;border:1.5px solid var(--muted);width:12px;height:9px;border-radius:0 6px 6px 0"></i>`, 'operator commands') +
+    sw(`<i style="background:transparent;border:1.5px solid #ba7517;width:12px;height:9px;border-radius:0 6px 6px 0"></i>`, 'scheduled job') +
+    sw(box(css('domain')), 'module') + sw(cyl, 'store') + sw(line(css('store')), 'writes') + sw(`<i style="background:transparent;border-top:2px dotted ${css('store')};height:0;width:18px;border-radius:0;vertical-align:3px"></i>`, 'through EF') + sw(line(css('store'), true), 'reads') +
+    sw(`<i style="background:transparent;border:1.5px dashed ${css('muted')};width:12px;height:9px"></i>`, 'outside system');
+  return sw(box(css('domain')), 'station') + sw(line(css('domain')), 'rail: used by 3+ stations, dot = tap') + sw(line('#ba7517', true), 'clock rail') + common +
+    `<span style="margin-left:auto">plates, machine and goods names: draft reading</span>`;
+}
+document.getElementById('motion').onclick = ev => { window.MOTION = window.MOTION === false; ev.target.textContent = window.MOTION ? 'Motion on' : 'Motion off'; document.querySelectorAll('.ptoks,.stoks').forEach(g => g.classList.toggle('off', !window.MOTION)); };
+document.getElementById('uc').onchange = ev => { const v = ev.target.value; if (!v) { metro = null; return go('factory'); } if (view.level === 'factory') showMetro(v); else go('usecase', v); };
+const start = decodeURIComponent((location.hash || '').slice(1));
+stubBtn();
+const ucStart = start.startsWith('uc-') ? UC.find(u => ucSlug(u.id) === start.slice(3)) : null;
+if (ucStart) go('usecase', ucStart.id);
+else if (start.endsWith('-classes') && DATA.modules.includes(start.slice(0, -8))) go('module', start.slice(0, -8));
+else if (DATA.modules.includes(start)) go('station', start); else if (start === 'plant') go('factory'); else if (start.startsWith('in-') && DATA.modules.includes(start.slice(3))) go('inside', start.slice(3)); else if (start.startsWith('mc-')) go('machine', start.slice(3)); else if (start.startsWith('st-')) go('steps', start.slice(3)); else go('story');
+addEventListener('resize', () => {});
+</script>
+</body>
+</html>

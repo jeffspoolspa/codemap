@@ -1,0 +1,717 @@
+# Codebase map decision log.
+# The LLM writes decisions here; it never writes facts. Each decision lists the probes it read.
+# On rerun: re-execute the probes. Same result_sha -> reuse the decision. Different -> decide again.
+
+- id: d001
+  date: 2026-12-09
+  question: How does this repo read and write Postgres?
+  probes:
+    - cmd: find . -name '*.csproj' (excl bin/obj/tools) | xargs grep -hoE 'PackageReference Include="[^"]+"' | sort
+      result_sha: 6855b9966034
+    - cmd: grep -rlE 'NpgsqlCommand|FromSql|ExecuteSql' --include=*.cs src | sort
+      result_sha: 76546cb98db0
+  evidence: >
+    Npgsql.EntityFrameworkCore.PostgreSQL referenced by all 10 module projects; no Dapper package.
+    36 text matches for '.Query(' resolve to the QuickBooks API client (Qbo), not the database.
+    11 files bypass EF with raw SQL (4 NpgsqlCommand, 7 FromSql/ExecuteSql).
+  decision: Use extractor ef-model for all DbContexts; add a raw-sql extractor for the 11 bypass files.
+  rejected:
+    - dapper-extractor: no Dapper package present
+    - text-match for '.Query(': false positives; database access must be resolved by declaring type (Roslyn)
+
+- id: d002
+  date: 2026-12-09
+  question: How should the ef-model extractor construct each DbContext?
+  probes:
+    - cmd: grep -rnE 'options\.UseNpgsql|AddDbContext' --include=*.cs src | sort
+      result_sha: a46f7dcb1384
+  evidence: >
+    All 10 contexts are registered with UseNpgsql(connection, MigrationsHistoryTable(...)) only;
+    no naming conventions, interceptors, or model customizers in options. Every context has a
+    single (DbContextOptions<T>) constructor. Schemas are set in OnModelCreating (HasDefaultSchema).
+  decision: Construct each context by reflection with UseNpgsql("Host=unused"); read IDesignTimeModel. Do not boot Host DI (needs config/secrets, adds nothing to the model).
+  rejected:
+    - boot-host-di: requires connection strings and app config; options carry no model-affecting settings
+    - per-context IDesignTimeDbContextFactory: only 6 of 10 contexts have one
+
+- id: d003
+  date: 2026-12-09
+  question: Do EF persisted types identify the domain entities in this repo?
+  probes:
+    - cmd: map/facts/persisted-types.jsonl, count entity names by suffix
+      result: "Row 123, Read 10, other 4 (Lead, Ticket, Link, Note)"
+    - cmd: ls src/*/Domain
+      result: "Billing/Domain and Operations/Domain hold separate classes (Agreements, Charges, Work, ServiceBody, ...)"
+  evidence: >
+    Most modules map persistence records (*Row / *Read) to tables, and keep domain classes in Domain/
+    with no EF mapping. Leads and Support map domain classes (Lead, Ticket) directly.
+  decision: >
+    EF facts describe the database shape, not the domain model. Add extractor row-domain-link
+    (Roslyn): find code that converts XRow <-> a Domain/ type, so entity candidates attach to the
+    domain class. Classify the two mapping styles per context as a fact.
+  rejected:
+    - treat *Row classes as entities: they are records, the behavior lives elsewhere
+
+- id: d004
+  date: 2026-12-09
+  question: How to read the row-domain-link results (27 linked, 30 ambiguous, 80 unlinked)?
+  probes:
+    - cmd: dotnet run --project tools/mapper.links -- . src/Host/Host.csproj
+      result: "11 projects, 0 compile errors, 1368 links (659 load, 659 save-ish), rows linked 27 / ambiguous 30 / unlinked 80"
+    - cmd: ls src/<module> for modules with unlinked rows
+      result: "Comms, Accounts: no Domain/ folder. Ion, Qbo: Mirror/ (copies of external systems). Operations, Billing, Dosing: Domain/ exists"
+  evidence: >
+    Linked rows group under one domain class each (e.g. AgreementRow, AgreementLineRow, AgreementEventRow,
+    AgreementRuleRow, AgreementVersionRow -> Agreement): this is aggregate membership, found deterministically.
+    Two different AgreementRow types link to two different Agreement classes (Billing.Domain vs Operations.Domain).
+    "Ambiguous" IonRead rows each feed several small domain types (ItemRef, SourceRef, LaborPerformed): translation, not ambiguity.
+    Unlinked rows split into: modules with no Domain/ folder, mirror modules, and rows inside domain modules
+    that are handled without any domain class (BillableItemRow, JobRow, TechnicianRow, FollowUpRow, PastDueNoticeRow, ...).
+  decision: >
+    Classify unlinked rows by module shape (no-domain-module | mirror | row-only pocket). Treat a row feeding
+    3+ value-object-like types in one member as "translation" (anti-corruption read). Refine ranking to prefer
+    domain types with identity over value objects (fixes EstimateRow -> SourceRef, WorkUnitRow -> CorrectionAuthority).
+    Group by full type name, never short name.
+
+- id: d005
+  date: 2026-12-09
+  question: Is the logic census (extractor #3) trustworthy enough to build views on, and what needs fixing?
+  probes:
+    - cmd: dotnet run --project tools/mapper.logic -- . src/Host/Host.csproj
+      result: "3338 sites: decision 1259, calculation 228, write 715, init 1053, bulk-update 12, sql 71, blind-spot 0"
+    - cmd: random samples of 4 per kind, reviewed by hand
+      result: "all samples are real decisions/calculations/writes on business data"
+  evidence: >
+    Visit fields are written only from inside Visit (encapsulated). Billing writes BillableItemRow via EF
+    (BillRepository.Save, AgreementCorrections.AppendUnit) and deletes from operations.billable_items with
+    runtime-built SQL (WorkUnitBackfill.Translate). Operations only reads that table in the SQL the census sees.
+    Host/Program.cs holds 77 decision/calculation sites. Dosing logic sits mostly in Application (RecommendDoses, RecommendTargets).
+  decision: >
+    Keep census rules. Fix before views: (1) field-writers keyed by full type name (two BillableItemRow types were merged);
+    (2) store full SQL text for sql sites (140-char cut hides table names); (3) tag null/pattern checks inside
+    Persistence mapping members as "mapping-guard" so they do not count as business decisions;
+    (4) treat Row writes inside Mirror/Sync folders as "mirror" not "external".
+  open:
+    - Postgres functions/triggers/defaults not yet checked (needs pg_catalog access)
+
+- id: d006
+  date: 2026-12-09
+  question: Why did the first billable_items view say Operations never writes the table?
+  probes:
+    - cmd: grep -nE 'billable_items|NpgsqlBatch|CommandText' src/Operations/Infrastructure/Persistence/AccrualStore.cs
+      result: "AccrualStore.Write inserts into and deletes from operations.billable_items via a private Add(batch, sql) helper -> new NpgsqlBatchCommand(sql)"
+    - cmd: grep -rlE 'NpgsqlBatch|CommandText\s*=' --include=*.cs src
+      result: "12 files send SQL through NpgsqlBatch or CommandText assignment"
+  evidence: >
+    The SQL instrument only recognized known executing calls (FromSql, ExecuteSql, new NpgsqlCommand). Any wrapper hid the SQL.
+    The d005 claim "Operations only reads billable_items" was wrong.
+  decision: >
+    Detect SQL by content: every string literal (plain, raw, interpolated) that begins with a SQL statement verb is a sql site,
+    whatever carries it. Executing-call detection kept only for SQL that is not a literal (runtime-built). SQL sites 71 -> 207.
+    Corrected finding: BOTH Operations (AccrualStore.Write/Restamp/Adopt: insert, delete) and Billing (BillRepository.Save,
+    AgreementCorrections.AppendUnit via EF; WorkUnitBackfill.Translate delete) change operations.billable_items.
+  lesson: >
+    Every verdict that says "nothing does X" must be checked against a second instrument before it is reported.
+    Absence claims are the ones an instrument gap turns into false findings.
+  open:
+    - SQL literals in field/const initializers show member "?"; attribute them to the field name
+
+- id: d007
+  date: 2026-12-09
+  question: Are the entry-point flows (extractor #4) good enough to read data entry and logic placement from?
+  probes:
+    - cmd: dotnet run --project tools/mapper.flows -- . src/Host/Host.csproj
+      result: "212 entries (http 96, background 5, cli 111), 3791 call edges, 0 truncated walks, median 19 methods reached"
+  evidence: >
+    17 entries change operations.billable_items; 15 are CLI commands in Program.cs (accrue, close-month, revenue-issue,
+    invoice-revise, ...), 2 are HTTP (POST /visits, POST /billing/agreements/{id}/corrections).
+    Month-end billing enters through CLI, not the app.
+  decision: Keep. Known gaps to fix later.
+  open:
+    - Route prefixes show "{group}" when the group is passed in as a parameter; resolve by following the caller's argument
+    - '"sdk:" external tag includes in-process libraries (MediatR, AngleSharp); external should mean network I/O only'
+    - EF reads that never read a field in a decision (plain DbSet loads) do not mark a table as read
+
+- id: d008
+  date: 2026-12-09
+  question: What shape holds the map so every level connects and relations roll up?
+  evidence: >
+    Extractors named things differently (short "Type.Method", full signatures, file+line spans); call edges existed only
+    for code reachable from entry points; only Row/Domain types were inventoried. Roll-up was impossible.
+  decision: >
+    One model: map/model/elements.jsonl (id, level, parent, in_module/in_layer/in_type/in_member) and
+    map/model/relations.jsonl (src, dst, type, sub, evidence). Ids: mod:, lay:, type:T:<doc-id>, mem:<doc-id>,
+    st:<file>:<line>:<kind>:<n>, ent:<kind>:<name>, ext:, tbl:<schema.table>, col:, chan:. Built by tools/mapper.graph
+    (Roslyn: all types and members, full call graph through interfaces/overrides, type references, DI bindings,
+    property reads/writes, entries, external HTTP) + tools/mapper.model/build.py (merges ORM mapping, row-domain links,
+    logic census; SQL parsed with Postgres's own parser via pglast). Queried with DuckDB (tools/mapper.model/q.py).
+    Files are the record; any database is a disposable index (graph DB server rejected for now: tiny data, ephemeral
+    sessions, diffability).
+  result: "14,792 elements, ~63k relations, commit-stamped (map/model/meta.json). Full build: ~25s Roslyn + <1s merge."
+  gaps:
+    - 43 of 207 SQL statements are runtime-glued fragments; tables read by regex and flagged sqlParse=failed
+    - Events/handlers (MediatR) and LISTEN/notify listeners in C# not yet extracted
+    - Collection mutation (list.Add) not a write
+
+- id: d009
+  date: 2026-12-09
+  question: What did the first independent test (S8) find, and what was fixed?
+  probes:
+    - cmd: python3 tools/mapper.model/tests/run.py tools/mapper.model/tests/questions.yaml
+      result: "before fixes 5/15 pass; after 13/15"
+  evidence: >
+    15 questions from PRs #232-#235, daily logs and the mapping session, truth established from code by a separate agent.
+    Misses: plain UPDATE SQL never matched (regex bug); CLI commands guarded with && not entries (14 verbs); scheduled jobs
+    registered with AddSweeper(name, schedule, lambda) not entries (incl. the log producer that writes billable_items);
+    top-level Program.cs never walked (11 DI bindings); decisions counted only when the condition read business data
+    (about half lost); statements inside route lambdas had no module/layer (129).
+    False links: primary-constructor members spanned the whole class (813 elements, ~11k relations);
+    overrides of framework methods (ToString, TimeProvider.GetUtcNow) linked to every first-party override.
+  decision: >
+    Fixed: SQL verb regex; every if/switch/ternary is a decision (reads empty = no business data read);
+    primary constructor spans its parameter list only; implementations/overrides followed only for first-party targets;
+    top-level statements walked as mem:M:Program.<top-level>; CLI entries include && guards; JobRegistrars = [AddSweeper]
+    (repo-specific adapter) makes named scheduled jobs entries; entries lend module/layer/type to what they hold.
+  still_failing:
+    - Q04: building a Row by object initializer from a reader (AccrualStore.Read) counts as a table write. Needs a rule:
+      an initializer write is a table write only when the object reaches EF Add/Update/Attach or a SQL batch. Not built.
+    - Q09: Leads Infrastructure decisions 19 vs 20.
+  biggest_finding: >
+    The map was built from the local checkout at 322a7c5 (2026-11-15); GitHub main was 990 commits ahead (4cf614d,
+    2026-12-07). Nothing warned. meta.json now carries the commit; a staleness check against origin is not built.
+
+- id: d011
+  date: 2026-12-10
+  question: Which vocabulary classifies members and types, and how is code chunked for it?
+  decision: >
+    Traditional vocabulary only (Carter): DDD, Ports and Adapters, Clean Architecture, CQRS/CQS, EIP, data mapper. No repo aliases.
+    Statements are evidence; members get roles (command, query, factory, policy, load, save, mapper, send, handler, orchestration);
+    types get one kind by ordered rules over member roles and type facts; files are a grouping (kinds per file).
+    Kinds follow behaviour; each kind's traditional layer is compared to its actual layer and a mismatch is a fact, not a verdict.
+  result: "main 4cf614d: 93% of 2,731 types classified; 18 aggregate roots; 68 files with 2+ substantive kinds; 109 command-and-query members."
+  corrections_during_run: [EmployeeId identifier not aggregate, Support.Link/Note owned not aggregates, AccrueVisits domain service in Application]
+- id: d012
+  date: 2026-12-10
+  stage: S3/D2 + S4
+  decision: >
+    Events are found by marker too. A Domain interface named I*Event is an event marker, and every type that
+    implements or inherits an event type is a domain-event. Found by the first S4 run: 18 Billing and Accounts
+    events (AgreementEnded, BillIssuedDomainEvent, AccountOpened, ...) had been labelled value-object because the
+    old rule only followed an aggregate's event-list element type and its subclasses.
+  effect: domain-event 24 -> 44; unclassified 200 -> 198.
+  also: meaning.yaml is two YAML documents (entries, then rule_suggestions); interpret.md says so.
+- id: d013
+  date: 2026-12-10
+  stage: S3/D2
+  decision: >
+    Every rule added after the base rules lives in one file, tools/mapper.model/rules.py (L01-L14), each with an id,
+    its source, the kind it gives, which base results it may replace, and an enabled switch. kinds.jsonl records
+    rule_id on every type ('base' or an L id). d012's marker rule moved there as L13. Carter's rulings:
+    LeadEvent is a domain-event (L14: an aggregate's event list wins over table+Id), and a new fact heldBy on every
+    type says which types hold it in a property or field, with their kind, so 'held inside an entity' is shown, not
+    decided. Ion's offered interfaces are ports, sub provided (L05).
+  checks: >
+    On the 75 S4 answers the rules now decide, rules and model agree on 72. Kept as facts, not forced:
+    SanitizerJson (rule utility, model mapper), IonInboxOutcome (rule dto/outcome, model value-object),
+    CarterGo (rule mapper, model utility). L02, L04 and L07 were tightened after they disagreed with the model on
+    8 types.
+  effect: unclassified 198 -> 142.
+- id: d014
+  date: 2026-12-10
+  stage: S1/E5 + S3/D2
+  decision: >
+    Rulings enter the map only as general rules (Carter). Nothing names a class. New instrument fact: E5 writes
+    map/facts/di-bindings.jsonl, every DI registration with its file:line and the if/else it sits under (guard,
+    condition, branch). Two general rules follow from it and from the model's reading of the onboarding stand-ins:
+    L15 service stub (Fowler, PoEAA): registered under an if/else as one of two or more implementations of the same
+    interface, and reaches no storage, outside system or other module (building another module's data shapes
+    does not count). L16: implements a first-party interface in an infrastructure-like layer and reads or writes
+    storage -> repository-implementation (the base rule only looked at Application interfaces).
+    Facts added to every type: boundWhen (the if/else its registration is under) and stubOnly (every user of it is
+    a service stub or itself stubOnly). No 'development' label: the code does not state it, so the map does not.
+  effect: >
+    L15 labels the five Pending* onboarding stand-ins and UnavailableScheduleRequests; StubWorld, its Account and
+    Contact, and Leads.MaintenanceHeldOnAccount are stubOnly; StubWorld's kind stays unclassified (no general rule
+    gives it one). InterimSeed is repository-implementation by L16, with 4 Ion sync classes. unclassified 142 -> 137.
+- id: d015
+  date: 2026-12-10
+  stage: S3/D5 + S4 (tissue, organ)
+  decision: >
+    The model also reads groups, not only single classes (Carter). Instruments draw the groups: tissue = the
+    folder under a module, organ = the module, and D5 call-graph clusters (greedy modularity, clusters.py) ride
+    along as evidence the boundary may sit elsewhere. tissue_packets.py gives each group its ways out (outside
+    systems, tables, other modules), ways in, cells with S3 kinds, and inside edges. The model names each group's
+    purpose (gateway, anti-corruption-layer, mirror, sync, published-interface, ...) and each cell's job in it
+    (session, translator, wire-shape, store, door, check, ...). The job is a separate field; it never replaces a
+    cell's kind. Conflicts are reported as facts. Output map/model/tissues.yaml, status draft.
+  first_run: >
+    Ion, Qbo, Hosting (17 packets). Ion = gateway + mirror; Qbo = gateway + mirror; Hosting = shared worker loop.
+    Fix after run: the instructions kept interpret.md out of the model's inputs, so it proposed 'utility' for
+    translators that are mappers. interpret.md is now an input.
+- id: d016
+  date: 2026-12-10
+  stage: S6 view
+  decision: >
+    One self-contained page for the whole codebase (map/view/codemap.html), generated by
+    tools/mapper.views/gen_view.py from map/ files only, into the template tools/mapper.views/map.html (D3 7.9,
+    IBM Plex, light/dark; matches the Dosing views' scale and feel, not their structure). Three levels:
+    all modules (boxes sized by class count, a bar of kinds, lines by cross-module calls/references),
+    a module (lanes = entries, then its folders, then outside tables and systems; classes grouped by kind in each
+    lane), a class (panel: kind, rule id, layer match, model drafts, job in its group, held-by, registered-when,
+    member roles, members linked to GitHub lines at the map's commit, uses and used-by). Lane titles open the
+    tissue reading (purpose, evidence, chains to trace, facts that do not fit). Colour by kind, by job, or by
+    layer match. Stand-in-only classes hidden by default. Model output is always labelled draft.
+  also: meta.json commit restored (build.py needs MAP_GIT_DIR); rebuilt at 4cf614d.
+- id: d017
+  date: 2026-12-10
+  stage: S3/D7 + S4 (factory) + S6
+  decision: >
+    The top of the view is the codebase drawn as a factory (Carter): parts drawn by what they do, placed by role,
+    joined by named flows, one level at a time. Facts (factory_facts.py -> map/derived/factory-facts.json): per
+    module its doors (own entries, and wiring-module CLI entries that reach it), storage it owns, tables it only
+    reads by SQL, outside systems, commands, and which modules the clock wakes; conveyors = a port owned by one
+    module and served by another (through the wiring module's adapter or directly), with the types that cross.
+    Direction is a fact: a member 'acts' if it changes state or sends, itself or through anything it calls,
+    following interfaces to their implementations; push when the served side acts, pull when it only reads.
+    Meaning (interpret-factory.md -> map/model/factory.yaml, draft): each module's role (station, registry,
+    gateway, workshop, clock, wiring), a plate, its capabilities = machines, each holding exactly its commands,
+    goods names per conveyor, and the line order with evidence. View levels: factory floor -> station interior
+    (doors, machines with their command classes, what it works on, conveyors, storerooms) -> every class (lanes).
+  first_run: >
+    Line Leads -> Operations -> Billing (high); Accounts registry (medium); Comms, Ion, IonService, Qbo gateways;
+    Support, Dosing workshops; Hosting clock; Host wiring. 22 conveyors. Open questions kept in factory.yaml.
+- id: d018
+  date: 2026-12-10
+  stage: S3/D8 + S6
+  decision: >
+    Sheets drawn like an electrical schematic (Carter): skills/codemap/schematic.yaml is the symbol library and the
+    arrangement rules; ELK (layered, left to right, orthogonal wires, fixed pin sides) does the geometry. A part
+    that three or more parts on a sheet connect to is a rail with taps, not wires; a part not on the sheet is a flag
+    that opens its sheet. Sheets: system (stations, rails for Accounts, Comms, Ion and the clock, flags for Qbo and
+    IonService, workshops loose), station (doors, machines, wires for partners used by fewer than three machines,
+    rails above for the rest and below for storerooms), use case (one machine's trace, modules as frames), and every
+    class (the lane view). The use-case picker in the header is the filter.
+    Use-case traces (usecases.py -> map/derived/usecases.json) follow the calls methods actually make (not every
+    call their class makes), skip building data shapes and override fan-out, pass through wiring and shared
+    plumbing without expanding it, and name every interface a step crosses.
+  checks: >
+    Class-level tracing reached 118 to 622 classes and up to 87 tables per use case; method-level tracing reaches 2
+    to 263 classes (match customers at sign-in: 37 classes, 2 tables). Rendered headless: no errors on any sheet.
+- id: d019
+  date: 2026-12-10
+  stage: S3/D9 + S6
+  decision: >
+    The first sheet is the system context (Carter): name each high-level kind of element, draw only the connections
+    the code proves, and let the layout fall where it falls. Elements: triggers (web routes by first path segment,
+    CLI commands by name family, each scheduled job with its timing read from its AddSweeper call), modules, stores
+    (schemas), outside systems. Connections: trigger -> the module its code runs (entries registered in the wiring
+    module are walked through it to the modules they reach), module -> store (write by SQL, read by SQL, or mapped
+    through EF), module -> outside system, module -> module (conveyors, on demand). Layout: ELK, three partitions
+    (triggers, modules, stores and outside). One door panel per module and trigger kind. Clicking any element
+    isolates its connections. A scheduled job is a trigger like any other: it does not sit between modules and
+    stores (the earlier sketch drew a path the code does not have).
+  gaps: >
+    EF writes: direction of EF-mapped access is not extracted (shown dotted). Job -> store is module-level until
+    each trigger is traced on its own (the method-level tracer from use cases, started at the entry).
+- id: d020
+  date: 2026-12-10
+  stage: S6
+  decision: >
+    The first sheet is the plant floor (map/research/spatial-encodings.md, section 3). Zones are fixed by meaning,
+    not chosen by ELK: x = who calls us | us | who we call; y = time (clock rail and job racks, each job with its
+    timing) | work (side room for workshops, stations in business order, gateways set in the right wall with their
+    outside systems) | state (an access grid, module columns by store rows). Hosting is the clock rail, Accounts is
+    a bus others tap, Host is named on the frame as the wiring. Four kinds of line, each in its own zone: door ->
+    module, job -> module, conveyor (owner -> server, chevron in the middle: sends work / data comes back / both),
+    gateway -> outside. Module -> store is never a line, it is a grid cell (writes, reads, both, through EF).
+    Arrowheads always mean who acts. Use cases draw as metro lines on the floor, only along traced hops, with drops
+    to the exact grid cells they read and write. ELK sheets remain for the context, station, use-case views.
+- id: d021
+  date: 2026-12-10
+  stage: S6
+  decision: >
+    Plant floor revised (Carter): stations step down as a staircase, one lane each (x still business order), so each
+    station's web door, gateways and job drop sit level with it and no wire has to cross another station. Every wire
+    meets a box at its own slot, at least 14 px from the next. Stores sit at the very bottom as tanks under the
+    modules that write them; a pipe drops from each writer (solid: SQL writes, dotted: through EF, direction not
+    extracted); reads are tags on the module and a count under the tank, not lines. The access grid is retired (it
+    confused more than it showed). Web routes and operator commands are separate ways in: web doors on the left
+    wall (one per module, route count and main prefixes), operator commands as a console-port badge on the module.
+- id: d022
+  date: 2026-12-10
+  decision: Type every conveyor method as ask (returns data, server changes nothing), tell (server changes state, returns nothing) or tell and hear back (both). Changing state means writing a store, running a command, or an HTTP POST/PUT/PATCH/DELETE (E5 http-verbs), itself or through anything it calls. A GET is a question.
+  also: Each port method records what it accepts and gives (named types from the signature, plain values dropped). Each module records what it is fed with and hands out, by partner. A read of a schema another module owns (writes or maps most of it) is a direct read, drawn in red.
+  why: Carter wants the floor to show how modules relate, not only that they touch, and what each station takes in and puts out.
+  pending: through a store, later (needs the EF-writes instrument and per-trigger traces).
+- id: d023
+  date: 2026-12-10
+  decision: The system sheet is facts only. Every word is a name from the code (module, table, route group, command family, job, outside client, crossing type) or the label of a kind of element. No written descriptions. Column = a fact (mostly calls others, left; mostly called, right). Ways in are tabs on the module they enter. One wire per pair of modules.
+  why: Round 1 of the blind test was read off the model's plates, not the structure. Carter ruled descriptions are cheating; labels are allowed.
+- id: d024
+  date: 2026-12-10
+  decision: One level down the unit is the thing the module keeps (an aggregate root; a table when no aggregate is reached), with the work classes that act on it (inside_facts.py, D10, rule in its header). Traces stop at the module's edge. Machines (the model's named sets of work classes) are an overlay on these sheets, a colour and a legend; they move nothing and own nothing the facts do not give them.
+  why: Carter: abstractions must be built from the parts below and stay tied to them, like an assembly in CAD; the machine idea is kept as long as it is made of real routes and classes.
+- id: d025
+  date: 2026-12-10
+  decision: A port method belongs to a wire only if its implementing member lands in that module (factory_facts.py lands_in). Before, a port whose adapter served two modules gave all its methods to both wires.
+  why: Blind reader round 2 found IOnboardingAccounts on four wires. Leads to Ion went from 17 methods to 1.
+  open: Roll-up check not yet enforced. Inside Leads the work classes use 14 methods toward Accounts; the system wire counts 22 offered.
+- id: d026
+  date: 2026-12-11
+  decision: >
+    One drawing grammar for every layer, "the board" (tools/mapper.views/board.js). A part that drives is a tall box;
+    a part that is driven is a long bar that spans under every leg, so a use is a landing with one plate, not a wire.
+    What drives a box is stacked on its top face (web routes, commands, timed jobs, calls from a module). Layers:
+    system (modules), module (machines), machine (work classes). A machine is a named set of work classes: the name is
+    the model's, the members are code, and everything shown on it is the union of its members' facts. The earlier
+    aggregate-grouped inside sheet and the machines toggle are withdrawn (Carter: machines are a layer you click into).
+  rule: A box at any level is a named set of parts from the level below and everything drawn on it is computed from
+    those parts. tools/mapper.model/rollup_check.py fails when a layer is not the sum of its parts (machines partition
+    the work classes; every wire is exactly used-by-work-classes + used-elsewhere + never-called; every way in lands
+    on a work class or is listed as landing on none).
+- id: d027
+  date: 2026-12-11
+  decision: >
+    Every visual property is bound to one fact or held constant and declared to mean nothing
+    (skills/codemap/encoding.yaml). Vertical = who drives whom; on the system sheet the row is depth
+    (tools/mapper.model/layers.py: 0 uses no module, else 1 + the deepest it uses; two modules that use each other with
+    the lighter direction at least half the heavier are mutual and share a depth; a lighter back call is kept and
+    marked). Horizontal carries no fact and the sheet says so. The numbers the sheets plot are written out first
+    (tools/mapper.model/matrices.py, map/derived/matrices.md).
+  why: Carter: left to right implies order, and the first facts-only sheet put Billing left of Operations. The code
+    gives no order between them (Billing uses 12 methods on Operations, Operations 8 on Billing).
+  finding: The model's reading had "line order Leads, Operations, Billing, confidence high". The facts support Leads
+    first; they do not order Operations and Billing.
+- id: d028
+  date: 2026-12-11
+  decision: >
+    Mechanism is extracted, not read. E5 (Graph.cs) now writes every call site with its position and the nearest
+    condition or loop around it (map/facts/call-sites.jsonl). tools/mapper.model/steps.py walks each public method of
+    a work class in source order, walking into helpers in place, and keeps the calls that land on an aggregate, a
+    repository, a port or an outside system, each with its chain of conditions as written. The step sheet draws them
+    top to bottom; it is the one sheet where order is a fact (order written, not a recorded run).
+- id: d029
+  date: 2026-12-11
+  decision: >
+    The unit on every plate is the call point: (class that contains the call, method called). It sits in exactly one
+    class, so numbers add through every layer. A helper class (not a work class, holds calls a work class reaches) is
+    part of a machine if only that machine reaches it, and a shared bar on the module sheet if several do. The system
+    plate for A to B equals A's machines + A's shared helpers + the rest, checked by rollup_check.py.
+  why: Blind reader round 3 summed the plates inside a module and got more than the system plate (a method reached by
+    two machines was counted in both). It also found every port call repeated under "(no port)".
+  fixed: factory_facts.py counted a call that reaches another module through an interface twice, once on the port and
+    once as a direct call. Operations to IonService was shown as 59 methods; it is 29 methods at 44 call points.
+- id: d030
+  date: 2026-12-11
+  decision: Blind test protocol. A reader with no access to the code or data drives the sheets (pan, zoom, hover, open
+    by name) and must explain what the system does, how it works, and the drawing's own rules. Scores and findings are
+    kept per round in map/research/blind-rounds.md. Known limit: the reader's session is given this repo's CLAUDE.md
+    by the harness, which names the company, ION and QuickBooks, so "what is it for" is not fully blind.
+- id: d031
+  date: 2026-12-11
+  decision: After blind round 4. Tables of other modules are attributed to the class that contains the access
+    (inside.json foreign); what no machine or shared helper holds sits in "(the rest)"; rollup_check.py checks that the
+    classes together equal the system sheet. A work class counts as changing something when its trace writes a table,
+    reaches a repository save, reaches an aggregate or entity method that assigns its own fields, calls a changing
+    port method or sends a changing HTTP verb. On step sheets an aggregate method that cannot be told is drawn
+    neutral, not as an ask.
+  open:
+    - Writes through EF and methods that change a collection are not extracted, so some ? marks are wrong.
+    - Work class is defined by kind; the facts say it should be "the first class of the module an entry reaches".
+    - Order across modules is not on any sheet (inside a class it is: the step sheet).
+- id: d032
+  date: 2026-12-11
+  decision: The label rule. A wire label may name things; it may not drop one or invent one. Each entry in
+    map/model/wire-labels.yaml says which parameter every "takes" thing stands for and which returned part every
+    "gives" thing stands for; kind, from, to, file, line and signature are copied from the facts; the text drawn is
+    rendered from the fields. tools/mapper.model/label_check.py fails when a parameter (other than the cancellation
+    token) or a returned part is not covered exactly once, when kind or destination differ from the facts, or when the
+    text is not the rendering.
+  why: Reading the code for the Billing and Operations pair showed 8 of 20 labels had dropped something. The
+    instruction itself said to leave out a returned count, so 4 calls that return a number (Stamp, Restamp, AnswerAll, BringCurrent)
+    were drawn as returning nothing; ServedAgain's result and reason were missing; 3 parameters (only, who, commit)
+    and 2 returned parts (Skipped, Done) were also missing; kind had been
+    written as "tell" where the facts say "tell+reply".
+  fixed: All 20 entries rewritten from the signatures; the check passes with 0 failures.
+  open:
+    - Billing's IIonItemReads, IIonLogReads and IIonCustomerNames are given two destinations by the facts, IonService
+      and Operations. The code (src/Host/BillingIonItems.cs, BillingIonLogs.cs, BillingIonCustomers.cs) wires them to
+      ports Operations owns that IonService answers, so no Operations code runs. The entries say IonService; the
+      extractor should follow an adapter to the module whose code answers.
+    - The facts type IPlanTerms.ForAccount and IAgreementSupply.Of as changing something; the code names no change.
+- id: d033
+  date: 2026-12-11
+  decision: Inside lines are generated, not placed by hand. tools/mapper.model/wiring_facts.py (D14) writes
+    map/derived/wiring.json; for every door another module uses on a module it follows the calls from the adapter's
+    method and records each exit reached (a table, a port another module answers, a call outside the codebase) with
+    the classes on the shortest chain of calls to it. A stop on a line is one of those classes and its type is its
+    kind from kinds.jsonl. tools/mapper.views/wiring_view.py draws it; left to right is the order of the chain, which
+    is a fact, and up and down means nothing.
+  rule: A table reached through a mapped row type is a write when the member that uses the row has the role save, a
+    read when it has the role query, and "direction not known" otherwise. An entity counts as a stop only when code
+    other than storage code calls it.
+  why: Three inside lines were lost when the Billing drawing was placed by hand; the facts held all three.
+  checked: For the six doors Operations uses on Billing, the generated lines equal what reading the code found
+    (map/research/visual-language.md, "Inside lines checked against the code").
+  open:
+    - IIonItemReads is drawn twice, once as answered by Operations, which the code contradicts (see d032).
+    - Only doors another module uses are generated. Ways in (commands, web paths, timed jobs) are not yet.
+    - A door answered by an adapter that calls back into the calling module (WorkProduction) is not followed.
+- id: d034
+  date: 2026-12-11
+  decision: Two levels for a module's wiring, and the edge of the program. At the level of doors, a line is only
+    "from this door the code can reach that exit"; the classes on the way (the stops) are one click in, on a view of
+    one door. Under each door sits one word from three facts (does it reach a table, does it write one, does it call
+    an entity's changes) - relay, lookup, changes an entity, changes rows. The running program is drawn as an outline.
+    An exit to a port another module answers stays inside it; an exit to a table or to something outside the codebase
+    is drawn past it, behind a door of the program, because that is where a network call happens.
+  why: Carter - showing the in-module logic for six doors at once was confusing ("maybe its futile to try and
+    uncover and show some idea of the in module logic at this level"), and a line was being read as a network call.
+  open:
+    - The four words under a door are proposed, not ruled.
+    - "command" was used for four things (message record, the class that carries it out, an entity's changing
+      method, something typed at a terminal). "Task" is taken by the language file (a technician's checklist item).
+- id: d035
+  date: 2026-12-11
+  decision: The top level for two modules is generated (tools/mapper.views/pair_view.py). It carries everything agreed
+    so far in one picture - both modules inside the outline of the running program; one tube per port between them,
+    its chevron pointing at the code called; ways in on the outer edges, grouped by kind; doors to other modules on
+    the top edge; doors to stored data and outside systems on the bottom edge, past the program's outline. What goes
+    on inside a module is hinted, not shown - one word beside each door the other module uses, and thin lines from a
+    door to its exits that stay faint until the door is pointed at. How the code works inside a module is a separate,
+    deeper view.
+  facts: wiring_facts.py now also traces ways in (context.json triggers), follows an adapter to the module whose code
+    answers (an interface says who owns the contract, not who answers), and keeps as "loose" every table access no
+    trace reached, so a reach is never hidden by a gap in the call graph.
+  fixed: The three ION doors of Billing are answered by IonService only. IHeldVisits and IWorkProduction are answered
+    by Operations and by Billing itself (the door that leads out and back in).
+  open:
+    - Loose reaches (hollow bar) are real table accesses with no known door - Operations' writes to revenue.bills and
+      revenue.bill_discounts (BillDiscounts) are among them; the call graph lacks the edges that lead there.
+    - "public" and "maintenance" have no owner in the facts; "public" is names inside queries read as tables.
+    - The pipes do not yet carry lanes or thickness, and opening a pipe (the calls, with data sent and returned) is
+      still the hand sketch plus wire-labels.yaml.
+    - Only a pair is laid out. More than two modules is the next layout problem.
+- id: d036
+  date: 2026-12-13
+  decision: Another program and a data store are different kinds of thing and are drawn differently. Another program
+    (ionservice, qboservice, the card vault, mail and text senders, Google) is a dashed outline like our own program,
+    because it is the same kind of thing, and sits above the modules. Stored data is a cylinder inside one database
+    container and sits below. A line to another program starts at the module that reaches it and passes a door in
+    our program's outline.
+  why: Carter - external applications and the data stores were drawn alike in one row; ionservice and qboservice are
+    external applications because they are not in the codebase being mapped.
+  open:
+    - The boxes carry the names the code gives its clients (IonServiceClient, QboServiceClient). The facts do not hold
+      the name of the application on the other end.
+    - The modules IonService and Qbo are inside the program; they are the only code that reaches ionservice and
+      qboservice. A module and the program it fronts have nearly the same name, which invites confusion.
+- id: d037
+  date: 2026-12-13
+  decision: What the top-level picture is, in eight principles (map/research/visual-language.md, top). A group is
+    the smallest division the build enforces (a .NET project), read off the project files. Four kinds of thing -
+    group of code, client, other program, data store. An edge is a crossing of a boundary and answers five questions.
+    A group is described by where things lead. The same definition holds at every level. The measured shape of a
+    relationship picks how it is drawn. A flow is one way in followed to where it ends, laid on the standing picture.
+  why: Carter - the framework has to be general to any codebase, and the thing being drawn had to be written down
+    before choosing a layout. "A good standing picture should easily be able to add this flow layer because of how
+    it is arranged."
+  built: tools/mapper.model/flow_facts.py (D15) and the flow layer in pair_view.py. The issue command gives 13 steps
+    in code order, 6 at the top level; they match the source of IssueBills.
+  open:
+    - Order is the order the code is written, depth first; a step under "each" or "if" carries the code's own words.
+    - The answering module's part of a step is what that one method can reach, not its order.
+    - Only a pair of modules can be drawn. The whole-system arrangement is not chosen; the test for it is whether a
+      flow can be laid on it without rearranging.
+- id: d038
+  date: 2026-12-13
+  decision: The whole-codebase picture (tools/mapper.views/system_view.py, map/view/system.html). Each group is drawn
+    with what belongs to it alone - its ways in above, the schemas it owns and the other programs it reaches beneath -
+    because those three relationships are never shared here. A group sits to the left of the groups it uses. Between
+    two groups there is at most one line, whatever the direction; its width is traffic (the ways in that travel
+    between the two, tools/mapper.model/traffic_facts.py, D16) and an arrowhead marks the group being called.
+    Clicking a line opens the picture of those two groups (pair_view), which lives in the same page.
+  why: Carter - "this is actually the best representation"; one line per pair of contexts, opened by a click, keeps
+    the high level clean. Built as lessons - the context diagram first, then the program opened, with the balancing
+    rule from data flow diagrams as the add-up check.
+  checks: 93 ways in on the groups equal the 93 of the whole; every program outside is under one group; every schema
+    under one owner; 18 lines equal the 18 pairs with a door.
+  open:
+    - Reaches into another group's schema are not on this picture yet.
+    - Lines that skip a column bunch in one gap and overlap; the line under the pointer is the one that opens.
+    - Box size does not yet show how many ways in pass through a group.
+- id: d039
+  date: 2026-12-13
+  decision: On the whole-codebase picture the project that assembles the others (factory-facts "wiring", here Host) is
+    drawn as a frame across the top, not as a group. Each group's box carries a strip of what the project is made
+    of - one piece per layer (the first division inside the project), as wide as its share of the project's classes.
+    A layer name several projects share has a colour; a layer only one project has is gray. No role is assigned to a
+    group; the strip lets sameness and difference be seen.
+  why: Carter - a project with a different job (Host, Hosting) looked the same as the others; jobs cannot be assigned
+    to modules, but the layers inside each can be measured.
+  facts: Six projects have the same four layers (Billing, Operations, Accounts, Leads, Dosing, Support). Comms has no
+    Domain. IonService is Infrastructure only. Ion, Qbo and Hosting use layer names of their own.
+  open:
+    - A third kind of relationship is not drawn - which project holds the connecting piece of a door. Of the ports
+      between groups, 48 are connected by Host and 28 by the answering project itself (Qbo, IonService, Ion).
+    - Host holds more than connecting pieces - 49 deciding methods, 25 coordinating methods, 11 direct table reads.
+      Measured, not judged, and not yet a view.
+    - The strip shows shares, not size. Operations has 683 classes and Hosting 6.
+- id: d040
+  date: 2026-12-13
+  decision: Lines on the whole-codebase picture are routed like wiring. Each line has a lane of its own in every channel
+    between columns and in every row it passes between boxes, so no two lines ever run on top of each other; channels
+    and rows are made as wide as the lanes they hold; bends are right angles. The order of groups within a column, the
+    row each skipping line takes, and the order of lanes and of door positions are searched for the fewest crossings.
+    The picture states how many crossings remain.
+  why: Carter - margin rules so the pipes do not run over each other.
+  result: 18 lines, 0 shared lanes, 11 right-angle crossings (33 before the search). The search takes about 10 seconds.
+  open:
+    - Zero crossings was not reached. Whether it can be, with groups kept in columns by who uses whom, is not shown.
+    - The order of groups within a column now comes from the search, so it can change when the code changes.
+- id: d041
+  date: 2026-12-13
+  decision: A line between two groups meets each box at the layer row it really connects to. It leaves from the layer
+    the door is declared in (wiring.json declared_in) and an arrowhead marks each layer a call lands on (lands_in - the
+    answering project's layers that the connecting piece hands the call to). A line that lands on two layers forks at
+    its last lane. A row is made as tall as the lanes that end in it.
+  why: Carter - where a pipe lands reveals whether the answering group does work (Application) or only hands back
+    data (Infrastructure).
+  facts: 70 of 72 doors are declared in an Application layer. Of the calls arriving, 30 doors land on Infrastructure
+    only, 10 on Application only, 7 on both, 18 on a layer only that project has, 5 could not be traced. The assembling
+    project reaches into every layer of the groups - Application 706 uses, Domain 166, Infrastructure 159,
+    Presentation 99 - where the architecture doc says the host "learns nothing about EF, ION, or which class
+    satisfies which port".
+  open:
+    - Attaching lines to rows raised the crossings from 11 to 34; no two lines share a lane.
+    - Five doors have no landing layer in the facts; their lines meet the box at its title band.
+- id: d042
+  date: 2026-12-13
+  decision: On the whole-codebase picture each layer row has one dot per side, and every line that connects to that
+    layer meets the box at that dot. Lines join as they run into a dot. The dot replaces the per-line door bars; its
+    blue share is the doors there whose connecting piece lives in the assembling project. Rows go back to one height.
+  why: Carter - "group all layers into one level into one dot". Per-line ports made rows tall and the picture busy.
+  facts: 24 dots for 18 lines. Crossings 26 (34 with a port per line, 11 before lines were attached to rows). Lines
+    share a stretch only where they run into the same dot.
+  cost: At a dot that several lines share, the arrowhead says calls land on that layer but not from which line.
+    The hover text of the line and of the dot says which.
+  open:
+    - Read as one dot per layer. The other reading, one dot per group with the layers not attached, is not built.
+- id: d043
+  date: 2026-12-13
+  decision: Inside each box the picture shows which layer meets everything that crosses the box's edge, not only the
+    lines to other groups. Ways in - one thin rail per kind down the left from the top edge, with the kind's shape on
+    every layer where a way in first arrives. Stored data and other programs - one thin rail each down the right and
+    out through the bottom edge, with a mark on every layer whose own classes touch it (filled circle writes, open
+    circle only reads, small square calls the program). The picture marks where things meet; it does not mark
+    whether that is where they should meet.
+  why: Carter - the tool shows where everything is so a reader holding a rule (in through the outer layer, out
+    through Infrastructure) can see what follows it and what a refactor would have to move. Judging is not the tool's job.
+  facts: wiring.json gains arrives_in per way in (the entry's own layer, or the first class of the project that the
+    assembling project hands it to) and reach per project (layer, schema or program, read/write, classes).
+    23 of 26 web paths arrive in a Presentation layer. Typed commands arrive in Application (21), Infrastructure (21),
+    Domain (10), Presentation (9); one way in can count under more than one layer. 4 ways in could not be followed.
+  open:
+    - Reaches into a schema another group owns are in reach but not drawn.
+    - The leads schema has no class found touching it (dotted stem).
+    - A mark is the first class reached, not the whole path.
+- id: d044
+  date: 2026-12-13
+  decision: A layer is the first folder under the project, named as the folder is named. The fixed list of nine
+    accepted layer names is removed from both extractors (tools/mapper.graph/Graph.cs, tools/mapper.logic/Census.cs).
+    Files that sit directly in the project folder have no folder; on the picture they get a row when they are 5% of
+    the project or something connects to them, named by the file name when it is one file and "project folder" when
+    several. A way in written in a class that only connects others (the assembling project, or any class of kind
+    composition-root) is followed to the first class that does work; that class's layer is where it arrives.
+    The name row of a box now means one thing - not traced to a layer - shown as an open dot or open shape.
+  why: Carter - a hand-written list is a specific rule with no general rule behind it. In Ion it put 56 classes
+    from six folders under "top-level files". One mark with two meanings (a small file, and unknown) could not be read.
+  facts: Re-run of both extractors and every derived step. Only Ion changed - 56 classes moved from no layer to
+    Writes 21, Tasks 13, ServiceLogs 10, Reports 5, ServiceBodies 4, Customers 3; 6 layer elements added; no kind
+    changed; 93 ways in as before. Timers registered in a project's setup file now arrive in Infrastructure
+    (Accounts) and Application (Leads).
+  found:
+    - Doors are 73, not 72. factory_facts took implementations of a port in set order, so when a port had two in
+      one project the connecting piece changed from run to run; with one of them the door Accounts -> IonService
+      IIonCustomerNames was dropped without a word. Order is now fixed (sorted) and a dropped door is printed.
+    - One door is still not in wiring.json - Billing -> Qbo IQboServiceWallet (no method found on its connecting piece).
+    - traffic.json and system.html were not byte-identical between runs (key and emit order). Fixed; three runs with
+      different hash seeds now give identical factory-facts, context, layers, wiring, traffic and system.html.
+  open:
+    - Sorted order makes the choice of connecting piece repeatable, not right. The right one is the class the
+      project registers; a registration written as a lambda is not extracted.
+    - "project folder" for several files is a description, not a copied name.
+    - kinds.py still expects a composition-root at no layer; unchanged by this.
+- id: d045
+  date: 2026-12-13
+  decision: The host is a layer of its own above the groups. A host is a project the build files mark as a runnable
+    program (map/facts/projects.json, from each .csproj - OutputType Exe, or an SDK whose default is a program);
+    every other project is a library it loads. On the picture a blue line runs down from the host beside each column
+    it feeds and branches into every group whose ways in it holds - ways in that belong to the group but are written
+    in the host. Inside the box their rail and shapes are blue (a blue ring when only some are). The gray arrow above
+    a box is now only for ways in that reach the group from outside the program.
+  why: Carter - Host takes in the typed commands and hands them to the modules, so it is not a frame around the
+    picture but a layer with its own connections. The rule has to work on any codebase.
+  facts: 12 projects, 1 host (Host - Sdk Microsoft.NET.Sdk.Web, references all 11, referenced by none in src).
+    Host holds 43 typed commands, 4 web paths and 5 timers that belong to Accounts, Billing, Ion, Operations, Qbo
+    and Support. factory_facts no longer finds the host by a class named Program.
+  open:
+    - Startup (AddXModule, MapXEndpoints) is not drawn - every group has it.
+    - The host's own reads of stored data (accounts, operations) and its own other program are not drawn.
+    - The blue lines cross lines between groups and are not in the crossing count.
+    - One host only; factory_facts stops with a message if the build files give several.
+    - Hosting's one web path written in the host has no line (Hosting is drawn as the shared band).
+- id: d046
+  date: 2026-12-13
+  decision: A door between two groups is drawn where its call really goes. Its connecting piece lives either in one of
+    the groups or in the host (wiring.json held_by). In a group - a gray line from one box to the other. In the host -
+    up the asking group's blue line, across a link inside the host layer, and down the answering group's blue line.
+    Each group has one blue line to the host, in its own lane beside its column; it carries the ways in the host
+    holds and the doors the host connects. The blue share on dots is gone - a dot is black (a group connects) or
+    blue (the host connects). Line width is now the number of doors, not traffic.
+  why: Carter - a blue dot on a line between two modules hid that the call is one module to Host and Host to the
+    other. Draw what connects.
+  facts: 73 doors = 28 on 7 gray lines + 45 on 15 links inside the host; 18 pairs joined one way or the other
+    (4 pairs both ways). Gray lines cross each other in 0 places (29 before). Checked by assertion - every door is on
+    a gray line or a host link.
+  open:
+    - Crossings between blue and gray lines are not counted or minimised.
+    - The links inside the host stack 9 deep; single links are hard to follow by eye (hover and click work).
+    - Two doors have their connecting piece in a third group (Accounts -> Ion held by Qbo, Operations -> Accounts
+      held by Ion); they are on the gray line of the two groups, and the third group shows only in the hover text.
+    - Traffic (routes per pair) is no longer on the picture.
+- id: d047
+  date: 2026-12-13
+  decision: First draft of the level under the whole-codebase picture - one group opened (tools/mapper.views/module_view.py,
+    embedded in system.html, reached by clicking a group's name). Rows are the group's layers, as on the big picture.
+    Columns are what a class does. A box is the classes of one layer that do one thing. Wires are calls between boxes
+    (a call through an interface is drawn to the interface; a dashed wire is "fills in the interface"). Shapes mark
+    where ways in first arrive. Callers are on the left, the called on the right, stored data and other programs
+    beneath. Clicking a group at the side opens the two-group picture.
+  why: Carter - the next level down should show how the code in the layers relates to the doors, keep the
+    first-order grouping, add wires between layers, and cluster code by function.
+  proposed, not ruled: the seven functions and which kind falls under which (FUNCTIONS in module_view.py) -
+    entry (driving-adapter), sequence (application-service), logic (domain-service, aggregate-root, entity, mapper),
+    interface (port, repository), access (repository-implementation, adapter, query-handler, unit-of-work),
+    data (dto, read-model, command, value-object, enumeration, persistence-model, domain-event, exception,
+    configuration), other (composition-root, utility, unclassified). The kinds themselves are from kinds.jsonl,
+    decided by rules over the facts, each class carrying the rule that settled it.
+  facts: wiring.json gains lands_at (classes a door lands on), arrives_at (classes a way in first reaches) and
+    class_ids on reach; nothing else in it changed (checked).
+  open:
+    - Calls into the data column are not drawn (a value object can hold rules; those calls are hidden).
+    - Wires are curves that can pass behind boxes; nothing is routed or counted for crossings.
+    - Reads of another group's schema are drawn here but still not on the big picture.
+    - No blind-reader test yet on any picture made since Friday.
+- id: d048
+  date: 2026-12-13
+  decision: The mapping work gets its own repository, codemap, apart from jpsinternal. It holds the tools, the skill,
+    decisions, research notes, the pictures and the hand-checked label files. Generated facts (map/facts, map/derived,
+    map/model/*.jsonl) are left out and rebuilt by the commands in its README.
+  why: Carter - asked for the whole project to be put in the cloud; chose a separate repository over a branch in
+    jpsinternal, and chose to leave the generated facts out. Until now none of it was in any git branch.
+  state: assembled and committed locally (69 files). Not pushed - this session cannot create a GitHub repository and
+    the browser is not signed in to GitHub. Needs an empty private repository jeffspoolspa/codemap.
+  next: refactor the Leads module to hold the real layers, using the map. Re-extract first - jpsinternal main is at
+    322a7c5, the facts are from 4cf614d, and a Leads change was merged in between. Changes to src go through
+    scripts/start.sh as CLAUDE.md says.

@@ -1,0 +1,71 @@
+# encoding.yaml: what every visual property on a sheet means (d026, d027)
+#
+# The rule (Carter, 2026-12-10/11): everything on a sheet conveys information, so every property is either
+# bound to one fact, or held constant and declared to mean nothing. A drawing is a plot of the numbers in
+# map/derived/matrices.json and map/derived/inside.json; changing a binding here is how we try another drawing.
+# No property may be bound to a judgment. Names written by the model are allowed only as the name of a set whose
+# members are parts in the code (a machine), and are marked as such.
+
+layers:            # each layer is a set of parts from the layer below; rollup_check.py fails if they do not add up
+  - {sheet: system,  box: module,     parts: machines,     opens: "click a module"}
+  - {sheet: module,  box: machine,    parts: work classes, opens: "click a machine", name_from: model, members_from: code}
+  - {sheet: machine, box: work class, parts: members,      opens: "click a class"}
+  - {sheet: steps,   box: none, rows: "the calls of one work class in source order, with the conditions around them",
+     note: "the one sheet where order is a fact: top to bottom is the order written (map/facts/call-sites.jsonl)"}
+helpers: >
+  A class that is not a work class but holds calls a work class reaches. Used by one machine: counted inside that
+  machine. Used by several: a bar on the module sheet, drawn once, with its own line to what it uses.
+
+channels:
+  vertical position:
+    bound_to: who drives whom
+    rule: >
+      What drives a part enters at its top face (ways in, callers). What it drives hangs below it on its leg.
+      On the system sheet the row is layers.json depth: 0 calls no module, otherwise 1 + the deepest module it uses.
+    exceptions: a call back up is kept and marked with an up arrow (layers.json back)
+  horizontal position:
+    bound_to: nothing
+    held: order is by a declared neutral key (system: mutual groups adjacent, then name; module: most work classes
+      first; machine: classes that change something first), and the sheet says "side by side: no order"
+    why: left to right reads as before and after, and the code gives no such order (Billing and Operations use
+      each other about equally)
+  shape:
+    tall box: a part that drives (module that uses more than it is used, machine, work class)
+    long bar: a part that is driven (module used more than it uses, aggregate, table, outside system); it spans
+      under every leg so a use is a landing, not a wire
+    strip stacked on a box top: one kind of way in (web routes, operator commands, timed jobs, calls from a module)
+    box sitting over other boxes: a module one depth up that uses them; its drop into each carries the plate
+    two boxes joined by a coupling: they use each other and the lighter direction is at least half the heavier
+    flush box on a bar's end: an outside system that bar's module calls
+  plate (where a leg meets a bar):
+    bound_to: everything between that pair, and nothing else
+    chips: {"? n": call points that ask (data back, nothing changes), "! n": call points that change something,
+            "n work classes": members of the machine that handle that aggregate or go through that helper,
+            "solid dark red": tables of the other module written directly, "dashed red outline": tables of the other
+            module read directly, "up arrow": direction is bar to box}
+    unit: >
+      a call point is (class that contains the call, method called). Each sits in exactly one class, so the plates on
+      a sheet add up to the plate its box has one layer up: system plate = the module's machines + its shared helpers
+      + the rest (rollup_check.py).
+  colour:
+    blue: asks
+    orange: changes
+    dark red (solid = writes, dashed outline = reads): reaches into tables it does not own
+    amber: the clock (timed jobs)
+    violet dashed: outside this codebase
+    green edge on a bar: a module; store colour edge: something kept
+    everything else: constant
+  line weight: held constant (a count is written on the plate instead of drawn as thickness)
+  size:
+    box height: number of lines listed (no other meaning)
+    bar length: constant (full width)
+  text: only names from the code and the labels of element kinds; no sentences about what a part is for
+  motion: none on these sheets (round 2: the blind reader read moving tokens as noise)
+  depth (a third axis): unused; candidate if passing behind a bar proves ambiguous
+
+numbers:           # the matrices the sheets are plots of
+  matrices: map/derived/matrices.json          # asks, changes, reads_tables_of, writes_tables_of, measures per module
+  inside: map/derived/inside.json              # work classes, things kept, machines, helpers, calls in, elsewhere, never called
+  steps: map/derived/steps.json                # per work class: ordered steps with their conditions
+  layers: map/derived/layers.json              # depth, role, mutual pairs, back calls
+  check: tools/mapper.model/rollup_check.py
