@@ -57,7 +57,7 @@ Findings, not judgments. Carter's reading of them follows.
 
 **Open:** the links inside the host stack nine deep; crossings between blue and gray lines are not counted; calls into data classes are not drawn; one door is not in the facts (Billing to Qbo, `IQboServiceWallet`); when a port has two implementations the first by name is taken, not the registered one; reads of another group's schema are on level 2 only; no blind-reader test has been run on any of these pictures.
 
-The code is packaged as its own repository, `codemap`, with the jpsinternal map as the worked example (Carter's choice, 2026-12-13). Generated facts are not kept in it; its README gives the commands that rebuild them. As of this writing the repository is assembled and committed locally but not yet on GitHub: the empty repository `jeffspoolspa/codemap` has to be created first. Until then the same files sit untracked in the jpsinternal working folder on Carter's Mac (`tools/`, `map/`, `skills/codemap/`).
+The code is packaged as its own repository, `codemap`, with the jpsinternal map as the worked example (Carter's choice, 2026-12-13). Generated facts are not kept in it; its README gives the commands that rebuild them. It is on GitHub as `jeffspoolspa/codemap` (pushed 2026-12-13). The same files still sit untracked in the jpsinternal working folder on Carter's Mac (`tools/`, `map/`, `skills/codemap/`); the repository is the copy to work from.
 
 ## The principle
 

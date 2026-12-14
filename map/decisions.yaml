@@ -710,8 +710,7 @@
     map/model/*.jsonl) are left out and rebuilt by the commands in its README.
   why: Carter - asked for the whole project to be put in the cloud; chose a separate repository over a branch in
     jpsinternal, and chose to leave the generated facts out. Until now none of it was in any git branch.
-  state: assembled and committed locally (69 files). Not pushed - this session cannot create a GitHub repository and
-    the browser is not signed in to GitHub. Needs an empty private repository jeffspoolspa/codemap.
+  state: pushed to jeffspoolspa/codemap, branch main (69 files). Carter created the empty repository.
   next: refactor the Leads module to hold the real layers, using the map. Re-extract first - jpsinternal main is at
     322a7c5, the facts are from 4cf614d, and a Leads change was merged in between. Changes to src go through
     scripts/start.sh as CLAUDE.md says.
