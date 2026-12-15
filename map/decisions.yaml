@@ -749,3 +749,15 @@
     - A store's schema is not traced through the database context, so stores show what fills them in, not the schema.
     - A decision is any condition that reads business data, including plain checks; it marks where to look.
     - Lines to other groups cross the domain column.
+- id: d051
+  date: 2026-12-14
+  decision: The how-it-works view is drawn in the group's layers. Only the classes that take part in the work appear,
+    one chip each - where ways in are written, the jobs, the interfaces jobs load and save through, the domain objects
+    and services they change or ask, the classes that fill the interfaces in. Under a job's name, the domain objects it
+    changes and the groups it calls. Lines stay hidden until a class is pointed at. Clicking a job opens its steps in
+    the order the code is written. Replaces the four-column layout of d050.
+  why: Carter - the d050 view was too much; keep organising by layers and collapse the jobs.
+  facts: a job is a class of kind application-service (kinds.jsonl), found by a rule over its methods' calls - it saves,
+    changes a domain object, or runs calls on several classes - not by folder. Leads - 14 jobs, 12 by "loads/asks/saves",
+    2 by "orchestrates several calls", all in Application. Three classes typed as domain objects sit in Application
+    (PickedPlace, SuggestAddresses, TakeInArrivals) and one typed as access (ReadLead).
