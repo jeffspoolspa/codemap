@@ -451,3 +451,99 @@ WORK_NOTE = ('<p class="note"><b>How to read it.</b> Rows are the layers. Only t
              '<p class="note"><b>What a job is.</b> A class whose own methods save something, change a domain object, or run calls on several other classes (the kind application-service in kinds.jsonl, found by a rule over its calls, not by its folder). '
              '<b>Limits.</b> Adding to a list is not counted as a change yet (so <code>Lead.Note</code> shows as asking). Where a store writes its schema is not traced through the database context yet. '
              'A decision is any condition that reads business data, including plain checks: it marks where to look.</p>')
+
+
+# ===================================================================================================================
+# The flow view: the group's layers as rows. Pick a way in, and the classes its work passes through open in their
+# layers, each showing what it does there, in order, with lines to what each action reaches. Facts: work.json routes.
+# ===================================================================================================================
+FCSS2 = """.fl{display:grid;grid-template-columns:270px 1fr;gap:18px;position:relative;margin-top:6px}.fl .wl2{font-size:12px;max-height:80vh;overflow:auto;padding-right:6px}
+.fl .wg2{font-weight:500;color:var(--rut);margin:10px 0 2px}.fl .wy2{padding:2px 6px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fl .wy2:hover{background:var(--uc)}.fl .wy2.pin{background:var(--uc);outline:1px solid var(--ucs)}.fl .wy2 .nj{color:var(--mu)}
+.fl .rows{position:relative}.fl .lr{border:1px solid var(--bd);border-radius:10px;background:var(--mod);padding:8px 10px 10px;margin-bottom:10px;min-height:34px}.fl .lr>.ln2{font-size:12.5px;font-weight:500;margin-bottom:6px}
+.fl .cs2{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}.fl .cd{border:1px solid var(--bd);border-radius:7px;background:var(--bg);font-size:11.5px;padding:3px 8px;max-width:420px}
+.fl .cd .cn2{font-weight:500}.fl .cd .ck{color:var(--mu);font-size:10.5px;margin-left:6px}.fl .cd .ar{display:none;padding-left:4px;line-height:1.5}.fl.sel .cd .ar{display:block}.fl.sel .cd{padding:6px 10px}
+.fl.sel .cd.off{display:none}.fl .cd.r-entry{border-color:var(--rus);background:var(--ru)}.fl .cd.r-entry .cn2{color:var(--rut)}.fl .cd.r-job{border-color:var(--ucs);background:var(--uc)}.fl .cd.r-job .cn2{color:var(--uct)}
+.fl .cd.r-store{border-color:var(--ucs);border-style:dashed}.fl .cd.r-store .cn2{color:var(--uct)}.fl .cd.r-domain{border-color:var(--ens);background:var(--en)}.fl .cd.r-domain .cn2{color:var(--ent)}.fl .cd.r-access{border-color:var(--rps);background:var(--rp)}.fl .cd.r-access .cn2{color:var(--rpt)}
+.fl .cd.r-group{border-color:var(--ho);background:var(--hof)}.fl .cd.r-group .cn2{color:var(--ho)}.fl .a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:400px}.fl .a .w{color:var(--mu)}.fl .a.pt{font-style:italic;color:var(--mu);margin-top:2px}.fl .a .lg2{color:var(--mu);font-size:10.5px}
+.fl .s-ch,.fl .s-ak,.fl .s-ru{color:var(--ens)}.fl .s-st{color:var(--rps)}.fl .s-ou{color:var(--ho)}.fl .s-jb{color:var(--ucs)}.fl .s-ow,.fl .s-va{color:var(--mu)}.fl .s-fi{color:var(--rps)}
+.fl svg.ov{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}.fl svg.ov path{fill:none;stroke-width:1.3;opacity:.75}.fl .hint{color:var(--mu);font-size:12.5px;margin:2px 0 8px}"""
+CSS += FCSS2
+JS += r"""
+document.querySelectorAll('.fl').forEach(fl=>{
+  const D=JSON.parse(fl.querySelector('script.fldata').textContent); const rows=fl.querySelector('.rows'); const ov=fl.querySelector('svg.ov'); const hint=fl.querySelector('.hint');
+  const G={change:['◆','s-ch'],ask:['◇','s-ak'],rule:['◈','s-ru'],store:['⬇','s-st'],out:['→','s-ou'],'other-group':['→','s-ou'],job:['↪','s-jb'],own:['↳','s-ow'],value:['·','s-va'],other:['·','s-va'],fills:['↧','s-fi']};
+  const COL={change:'var(--ens)',ask:'var(--ens)',rule:'var(--ens)',store:'var(--rps)',out:'var(--ho)','other-group':'var(--ho)',job:'var(--ucs)',fills:'var(--rps)'};
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let pinned=null;
+  const draw=(only)=>{ov.innerHTML='';if(!fl.classList.contains('sel')||!only)return;const box=rows.getBoundingClientRect();ov.setAttribute('width',box.width);ov.setAttribute('height',box.height);ov.style.left=rows.offsetLeft+'px';ov.style.top=rows.offsetTop+'px';
+    const src=only.classList.contains('a')?[only]:[...only.querySelectorAll('.a[data-to]'),...[...rows.querySelectorAll('.cd:not(.off) .a[data-to]')].filter(a=>a.dataset.to===only.dataset.id)];
+    src.forEach(a=>{if(!a.dataset.to||a.dataset.t==='own')return;const t=rows.querySelector(`.cd:not(.off)[data-id="${CSS.escape(a.dataset.to)}"]`);if(!t||t.contains(a))return;
+      const tm=a.dataset.m?t.querySelector(`.a[data-m="${CSS.escape(a.dataset.m)}"]`):null;const tgt=(tm&&tm.offsetParent)?tm:t;
+      const r1=a.getBoundingClientRect(),r2=tgt.getBoundingClientRect();if(!r1.width||!r2.width)return;
+      const x1=r1.left-box.left+Math.min(r1.width,a.scrollWidth)+4,y1=r1.top-box.top+r1.height/2,x2=r2.left-box.left-3,y2=r2.top-box.top+r2.height/2;
+      const p=document.createElementNS('http://www.w3.org/2000/svg','path');const dx=Math.max(30,Math.abs(x2-x1)*.35);
+      p.setAttribute('d',`M${x1} ${y1}C${x1+dx} ${y1} ${x2-dx} ${y2} ${x2} ${y2}`);p.setAttribute('stroke-width','2');p.setAttribute('stroke',COL[a.dataset.t]||'var(--ln)');ov.appendChild(p)})};
+  const show=w=>{rows.querySelectorAll('.cd').forEach(c=>{c.classList.add('off');c.querySelector('.ar').innerHTML=''});
+    if(!w){fl.classList.remove('sel');rows.querySelectorAll('.cd').forEach(c=>c.classList.remove('off'));rows.querySelectorAll('.lr').forEach(r=>r.hidden=false);hint.textContent=D.hint;ov.innerHTML='';return}
+    fl.classList.add('sel');hint.innerHTML=`<b>${esc(w.name)}</b>: ${w.route.cards.length} classes in ${new Set(w.route.cards.map(c=>c.layer)).size} layers`+(w.route.groups.length?`, calls ${esc(w.route.groups.join(', '))}`:'');
+    w.route.cards.forEach((c,i)=>{const el=rows.querySelector(`.cd[data-id="${CSS.escape(c.id)}"]`);if(!el)return;el.classList.remove('off');el.style.order=i;
+      let h='';c.rows.forEach(r=>{if(r.type==='part'){h+=`<div class="a pt">${esc(r.call)}</div>`;return}const [g,cl]=G[r.type]||['·','s-va'];
+        const tgt=(r.type==='out'||r.type==='other-group')?'grp:'+r.to_group:r.to;
+        h+=`<div class="a" data-t="${r.type}" data-to="${esc(tgt||'')}" data-m="${esc(r.member||'')}" title="${esc(r.call+(r.when?'  if '+r.when:''))}"><span class="${cl}">${g}</span> ${esc(r.call)}${r.when?` <span class="w">if ${esc(r.when)}</span>`:''}</div>`});
+      c.members.forEach(x=>{const [g,cl]=G[x.type]||['·','s-va'];const lg=Object.entries(x.logic||{}).map(([k,v])=>v+' '+k+(v>1?'s':'')).join(', ');
+        h+=`<div class="a" data-m="${esc(x.member)}"><span class="${cl}">${g}</span> ${esc(x.member)}${lg?` <span class="lg2">${esc(lg)}</span>`:''}</div>`});
+      el.querySelector('.ar').innerHTML=h});
+    w.route.groups.forEach(g=>{const el=rows.querySelector(`.cd[data-id="grp:${CSS.escape(g)}"]`);if(el)el.classList.remove('off')});
+    rows.querySelectorAll('.lr').forEach(r=>r.hidden=!r.querySelector('.cd:not(.off)'));
+    rows.querySelectorAll('.cd:not(.off), .cd:not(.off) .a').forEach(e=>{e.onmouseenter=ev=>{ev.stopPropagation();draw(e)};e.onmouseleave=()=>draw(null)})};
+  fl.querySelectorAll('.wy2').forEach(e=>{const w=D.ways[e.dataset.w];
+    e.addEventListener('mouseenter',()=>{if(!pinned)show(w)});e.addEventListener('mouseleave',()=>{if(!pinned)show(null)});
+    e.addEventListener('click',()=>{if(pinned===e){pinned=null;e.classList.remove('pin');show(null);return}fl.querySelectorAll('.wy2.pin').forEach(x=>x.classList.remove('pin'));pinned=e;e.classList.add('pin');show(w)})});
+  rows.querySelectorAll('.cd[data-cls]').forEach(c=>c.querySelector('.cn2').addEventListener('click',ev=>{ev.stopPropagation();const sec=fl.closest('section');const b=sec.querySelector('.mvtabs button[data-v=classes]');if(b)b.click();const g=sec.querySelector(`svg.mv g.ch[data-tid="${c.dataset.cls}"]`);if(g){g.scrollIntoView({block:'center'});g.dispatchEvent(new MouseEvent('mouseenter'))}}));
+  show(null);
+});
+"""
+
+def draw_flow(m, rows, rowname, frame, pair_id, lcss):
+    V = json.load(open(os.path.join(R, 'map/derived/work.json'))).get(m)
+    if not V or not any(w.get('route', {}).get('cards') for w in V['ways']): return None
+    order = [n for n, _, _ in rows]
+    cards = collections.OrderedDict(); groups = []
+    for w in V['ways']:
+        for c in w['route']['cards']:
+            if c['group'] != m: c = dict(c, layer='__host')
+            cards.setdefault(c['id'], c)
+        for g in w['route']['groups']:
+            if g not in groups: groups.append(g)
+    layers = (['__host'] if any(c['layer'] == '__host' for c in cards.values()) else []) + [l for l in order if any(c['layer'] == l for c in cards.values())]
+    layers += sorted({c['layer'] for c in cards.values()} - set(layers))
+    rank = {'entry': 0, 'job': 1, 'store': 2, 'domain': 3, 'access': 4}
+    html = []
+    for l in layers:
+        cs = sorted([c for c in cards.values() if c['layer'] == l], key=lambda c: (rank.get(c['role'], 5), c['name']))
+        label = frame if l == '__host' else rowname(m, l)
+        html.append(f'<div class="lr"><div class="ln2 lay {lcss.get(l, "ad")}"><span class="lt">{esc(label)}</span></div><div class="cs2">'
+                    + ''.join(f'<div class="cd r-{c["role"]}" data-id="{esc(c["id"])}" data-cls="{esc(c["id"])}"><span class="cn2" style="cursor:pointer">{esc(c["name"])}</span><span class="ck">{esc(c["kind"].replace("-", " "))}</span><div class="ar"></div></div>' for c in cs)
+                    + '</div></div>')
+    if groups:
+        html.append('<div class="lr"><div class="ln2">Other groups</div><div class="cs2">' + ''.join(f'<div class="cd r-group" data-id="grp:{esc(g)}"><span class="cn2">{esc(g)}</span><div class="ar"></div></div>' for g in groups) + '</div></div>')
+    ways = {}; wl = []; byw = collections.OrderedDict()
+    for i, w in enumerate(V['ways']):
+        ways[str(i)] = {'name': w['name'].replace('{group}', '') or '/', 'route': w['route']}
+        byw.setdefault(w['written_in'] or '?', []).append((i, w))
+    for grp, ws in byw.items():
+        wl.append(f'<div class="wg2">{esc(grp)}</div>')
+        for i, w in ws:
+            g = {'http': '●', 'background': '▲', 'operator': '■'}.get(w['kind'], '·'); nm = w['name'].replace('{group}', '') or '/'
+            wl.append(f'<div class="wy2" data-w="{i}" title="{esc(nm)}">{g} {esc(nm)}' + ('' if w['jobs'] else ' <span class="nj">(no job)</span>') + '</div>')
+    hint = f'Point at a way in to open the classes its work passes through; click to keep it open. {len(cards)} classes take part in the work of {m}.'
+    data_js = json.dumps({'ways': ways, 'hint': hint}, separators=(',', ':')).replace('</', '<\\/')
+    return (f'<div class="fl"><div class="wl2"><div class="hd2" style="font-weight:500;color:var(--mu);font-size:12px">WAYS IN</div>{"".join(wl)}</div>'
+            f'<div><div class="hint"></div><div class="rows">{"".join(html)}</div></div><svg class="ov"></svg><script type="application/json" class="fldata">{data_js}</script></div>')
+
+FLOW_NOTE = ('<p class="note"><b>How to read it.</b> Rows are the layers of the group (and the host on top when it holds ways in). Each row lists the classes that take part in the work. '
+             '<b>Point at a way in</b> on the left and only the classes its work passes through stay, each opened to show what it does there, in the order the code is written: '
+             '◆ changes a domain object, ◇ asks one, ◈ asks a domain service, ⬇ loads or saves through the group’s own interface, ↧ the method that fills that interface in, → calls another group, ↪ runs a job, ↳ continues in its own method, · makes or reads a value. '
+             'A domain object lists the methods this route calls on it, with the decisions and field writes inside each. Point at an action or a class to draw the lines to what it reaches. Click a way in to keep it open; click a class name to find it among the classes.</p>'
+             '<p class="note"><b>Limits.</b> A job is a class of kind application-service, found by a rule over its calls (it saves, changes a domain object, or runs calls on several classes), not by its folder. '
+             'Adding to a list is not counted as a change yet. Where a store writes its schema is not traced through the database context yet.</p>')

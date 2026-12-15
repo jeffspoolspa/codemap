@@ -52,10 +52,11 @@ for l in open(os.path.join(R, 'map/model/relations.jsonl')):
         a, b = r['src'], r['dst']
         if a.startswith('type:') and b.startswith('type:'): IMPL.add((a, b))
 
-logic = collections.defaultdict(collections.Counter); writes_member = set()
+logic = collections.defaultdict(collections.Counter); writes_member = set(); mlogic = collections.defaultdict(collections.Counter)
 for l in open(os.path.join(R, 'map/facts/logic-sites.jsonl')):
     s = json.loads(l)
     key = (s.get('module'), s.get('containingType')); logic[key][s['kind']] += 1
+    if s.get('member'): mlogic[(s.get('module'), s['member'])][s['kind']] += 1
     if s['kind'] == 'write' and s.get('member'): writes_member.add((s.get('module'), s['member']))
 
 # a method changes its object when it writes a field itself or calls another method of the same class that does
@@ -170,6 +171,79 @@ for m in sorted(W):
     out[m] = {'jobs': jd, 'ways': ways, 'domain': sorted(dom, key=lambda d: (d['kind'] != 'aggregate-root', d['kind'], d['name'])),
               'stores': sorted(stores.values(), key=lambda x: x['name']), 'values': sum(1 for t in types if kind(t) == 'value-object'), 'events': sum(1 for t in types if kind(t) == 'domain-event'),
               'logic_by_layer': {l: dict(c) for l, c in sorted(by_layer.items())}}
+
+# ---- routes: for each way in, every class its work passes through, each with what it does there, in order
+def lg_of(m, t, member):
+    c = mlogic[(m, f"{E[t]['name']}.{member}")]; return {k: c[k] for k in ('decision', 'calculation', 'write') if c[k]}
+def acts(m, frm, owner):
+    rows = []
+    for c in sites.get(frm, []):
+        st = step_type(m, owner, c['to'])
+        if not st: continue
+        t = top(c['to']); mm = E[c['to']]['name']
+        if mm.startswith(('get_', 'set_')): continue
+        rows.append({'type': st, 'call': member_label(c['to']), 'to': t, 'member': mm, 'when': c.get('cond') or c.get('under'), 'line': c.get('line'),
+                     **({'to_group': doors_out.get((m, t)) or mod(t)} if st in ('out', 'other-group') else {})})
+    return rows
+MEM = {}
+for i, e_ in E.items():
+    if e_['level'] == 'member': MEM.setdefault((e_.get('in_type'), e_['name']), i)
+for m, v in out.items():
+    jobs_by = {j['id']: j for j in v['jobs']}
+    impl = collections.defaultdict(set)
+    for (a, b) in IMPL:
+        if mod(a) == m: impl[b].add(a)
+    for w in v['ways']:
+        cards = collections.OrderedDict(); groups = []
+        def card(t, role):
+            if t not in cards: cards[t] = {'id': t, 'name': E[t]['name'], 'layer': E[t].get('layer') or 'ModuleRoot', 'group': mod(t), 'kind': kind(t), 'role': role, 'rows': [], 'members': collections.OrderedDict()}
+            return cards[t]
+        def follow(rows):
+            for r in rows:
+                t = r.get('to')
+                if not t: continue
+                if r['type'] in ('change', 'ask', 'rule'):
+                    c = card(t, 'domain'); prev = c['members'].get(r['member'])
+                    c['members'][r['member']] = 'change' if 'change' in (prev, r['type']) else r['type']
+                elif r['type'] == 'store':
+                    card(t, 'store')['members'].setdefault(r['member'], 'store')
+                    for f in sorted(impl.get(t, ())): card(f, 'access')['members'].setdefault(r['member'], 'fills')
+                elif r['type'] == 'job' and t in jobs_by: add_job(t, r.get('member'))
+                elif r['type'] in ('out', 'other-group') and r['to_group'] not in groups: groups.append(r['to_group'])
+        def add_job(j, start=None):
+            jb = jobs_by[j]; parts = {p['member']: p for p in jb['parts']}
+            want = []                                # the job's methods this route runs: the one called, and its own methods it goes on to
+            todo = [start] if start in parts else [p['member'] for p in jb['parts']]
+            while todo:
+                x = todo.pop(0)
+                if x in want or x not in parts: continue
+                want.append(x); todo += [s_['call'].split('.', 1)[1] for s_ in parts[x]['steps'] if s_['type'] == 'own']
+            c = card(j, 'job'); have = c.setdefault('_parts', [])
+            new = [x for x in want if x not in have]
+            if not new: return
+            have += new; c['rows'] = []
+            for x in have:
+                if len(have) > 1: c['rows'].append({'type': 'part', 'call': x})
+                c['rows'] += [dict(s_, to=s_['class'], member=s_['call'].split('.', 1)[1]) for s_ in parts[x]['steps']]
+            follow([r for x in new for r in [dict(s_, to=s_['class'], member=s_['call'].split('.', 1)[1]) for s_ in parts[x]['steps']]])
+        if w['id'].startswith('ent:'):
+            host = E[w['id']].get('in_type')
+            ent = card(host, 'entry') if host in E else None
+            rows = acts(m, w['id'], host)
+            if ent is not None: ent['rows'] = rows
+            # an entry's calls into its own helpers are followed one step, so what the endpoint really runs is seen
+            for r in rows:
+                if r['type'] == 'own' or (r['type'] == 'other' and mod(r['to']) == m and E[r['to']].get('layer') == E[host].get('layer')):
+                    mid = MEM.get((r['to'], r['member']))
+                    if mid: follow(acts(m, mid, r['to']))
+                    sub = acts(m, mid, r['to']) if mid else []
+            follow(rows)
+        for j in w['jobs']:
+            if j not in cards: add_job(j)
+        for c in cards.values():
+            c.pop('_parts', None)
+            c['members'] = [{'member': k, 'type': tp, 'logic': lg_of(m, c['id'], k)} for k, tp in c['members'].items()]
+        w['route'] = {'cards': list(cards.values()), 'groups': groups}
 json.dump(out, open(os.path.join(R, 'map/derived/work.json'), 'w'), indent=1, sort_keys=True)
 for m, v in out.items():
     print(f"{m:11} jobs {len(v['jobs']):3} ways {len(v['ways']):3} (to no job {sum(1 for w in v['ways'] if not w['jobs'])}) domain {len(v['domain'])}")

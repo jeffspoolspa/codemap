@@ -761,3 +761,17 @@
     changes a domain object, or runs calls on several classes - not by folder. Leads - 14 jobs, 12 by "loads/asks/saves",
     2 by "orchestrates several calls", all in Application. Three classes typed as domain objects sit in Application
     (PickedPlace, SuggestAddresses, TakeInArrivals) and one typed as access (ReadLead).
+- id: d052
+  date: 2026-12-14
+  decision: The how-it-works view keeps the step-by-step reading of d050 and the layers. The group's layers are rows
+    listing the classes that take part in its work; the ways in are listed at the left. Pointing at a way in (clicking
+    keeps it) leaves only the classes its work passes through, each opened to show what it does there in the order
+    the code is written, typed as before (changes, asks, rule, load or save, the method that fills the interface in,
+    calls another group, runs a job, continues in its own method, makes a value). A domain object lists the methods
+    the route calls on it with the decisions and writes inside each. Lines are drawn for the action or class pointed
+    at. Replaces d051.
+  why: Carter - d051 was another classes view; he wanted d050's reading, in layers, with an entry expanding the classes
+    in each layer it flows through to show the actions taken within them.
+  facts: work.json gains a route per way in (cards per class with ordered actions, members with per-method logic from
+    logic-sites, other groups). A job on a route shows only the methods that route runs. An entry's own calls are taken
+    from call-sites recorded on the endpoint (881 in the codebase).
