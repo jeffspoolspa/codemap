@@ -72,6 +72,34 @@ doors_out = {}                                       # port type id -> the group
 for other, w in W.items():
     for d in w['doors']: doors_out[(d['from'], d['portId'])] = other
 
+def split_top(t):
+    out, d, cur = [], 0, ''
+    for ch in t:
+        if ch in '<([{': d += 1
+        if ch in '>)]}': d -= 1
+        if ch == ',' and d == 0: out.append(cur.strip()); cur = ''
+        else: cur += ch
+    if cur.strip(): out.append(cur.strip())
+    return out
+def data_of(mid):
+    """What a method takes and gives, read off its signature: parameter types (not the cancellation token), and the
+    returned type with Task<> taken off. -> (takes, gives)"""
+    sig = (E.get(mid) or {}).get('signature') or ''
+    if '(' not in sig: return [], None
+    head, params = sig[:sig.index('(')], sig[sig.index('(') + 1:sig.rindex(')')] if ')' in sig else ''
+    parts = head.rsplit(' ', 1); ret = parts[0].strip() if len(parts) == 2 else None
+    if ret:
+        for w in ('static ', 'async ', 'override ', 'virtual '): ret = ret.replace(w, '')
+        if ret.startswith('Task<') and ret.endswith('>'): ret = ret[5:-1]
+        elif ret.startswith('ValueTask<') and ret.endswith('>'): ret = ret[10:-1]
+        if ret in ('Task', 'void', 'ValueTask'): ret = None
+    takes = []
+    for p_ in split_top(params):
+        p_ = p_.split('=')[0].strip(); t_ = p_.rsplit(' ', 1)[0] if ' ' in p_ else p_
+        for w in ('this ', 'params ', 'ref ', 'out ', 'in '): t_ = t_.replace(w, '')
+        if t_ and 'CancellationToken' not in t_: takes.append(t_)
+    return takes, ret
+
 def member_label(mid):
     e = E[mid]; t = top(mid); return f"{E[t]['name']}.{e['name']}" if t else e['name']
 
@@ -106,9 +134,11 @@ for m in sorted(W):
                 st = step_type(m, j, c['to'])
                 if not st: continue
                 t = top(c['to'])
-                steps.append({'type': st, 'call': member_label(c['to']), 'class': t, 'member': c['to'], 'line': c.get('line'),
+                tk, gv = data_of(c['to'])
+                steps.append({'type': st, 'call': member_label(c['to']), 'class': t, 'member': c['to'], 'line': c.get('line'), 'takes': tk, 'gives': gv,
                               'when': c.get('cond') or c.get('under'), **({'to_group': doors_out.get((m, t)) or mod(t)} if st in ('out', 'other-group') else {})})
-            if steps: parts.append({'member': E[mm]['name'], 'id': mm, 'start': E[mm].get('start'), 'steps': steps})
+            if steps:
+                tk, gv = data_of(mm); parts.append({'member': E[mm]['name'], 'id': mm, 'start': E[mm].get('start'), 'steps': steps, 'takes': tk, 'gives': gv})
         lg = logic[(m, E[j]['name'])]
         jd.append({'id': j, 'name': E[j]['name'], 'file': E[j].get('file'), 'layer': E[j].get('layer'), 'parts': parts,
                    'logic': {k: lg[k] for k in ('decision', 'calculation', 'write') if lg[k]}})
@@ -182,7 +212,8 @@ def acts(m, frm, owner):
         if not st: continue
         t = top(c['to']); mm = E[c['to']]['name']
         if mm.startswith(('get_', 'set_')): continue
-        rows.append({'type': st, 'call': member_label(c['to']), 'to': t, 'member': mm, 'when': c.get('cond') or c.get('under'), 'line': c.get('line'),
+        tk, gv = data_of(c['to'])
+        rows.append({'type': st, 'call': member_label(c['to']), 'to': t, 'member': mm, 'when': c.get('cond') or c.get('under'), 'line': c.get('line'), 'takes': tk, 'gives': gv,
                      **({'to_group': doors_out.get((m, t)) or mod(t)} if st in ('out', 'other-group') else {})})
     return rows
 MEM = {}
@@ -207,7 +238,8 @@ for m, v in out.items():
                     c['members'][r['member']] = 'change' if 'change' in (prev, r['type']) else r['type']
                 elif r['type'] == 'store':
                     card(t, 'store')['members'].setdefault(r['member'], 'store')
-                    for f in sorted(impl.get(t, ())): card(f, 'access')['members'].setdefault(r['member'], 'fills')
+                    for f in sorted(impl.get(t, ())):
+                        ac = card(f, 'access'); ac['members'].setdefault(r['member'], 'fills'); ac['fills_for'] = t
                 elif r['type'] == 'job' and t in jobs_by: add_job(t, r.get('member'))
                 elif r['type'] in ('out', 'other-group') and r['to_group'] not in groups: groups.append(r['to_group'])
         def add_job(j, start=None):
@@ -223,7 +255,7 @@ for m, v in out.items():
             if not new: return
             have += new; c['rows'] = []
             for x in have:
-                if len(have) > 1: c['rows'].append({'type': 'part', 'call': x})
+                c['rows'].append({'type': 'part', 'call': x, 'member': x, 'takes': parts[x].get('takes', []), 'gives': parts[x].get('gives')})
                 c['rows'] += [dict(s_, to=s_['class'], member=s_['call'].split('.', 1)[1]) for s_ in parts[x]['steps']]
             follow([r for x in new for r in [dict(s_, to=s_['class'], member=s_['call'].split('.', 1)[1]) for s_ in parts[x]['steps']]])
         if w['id'].startswith('ent:'):
@@ -242,7 +274,7 @@ for m, v in out.items():
             if j not in cards: add_job(j)
         for c in cards.values():
             c.pop('_parts', None)
-            c['members'] = [{'member': k, 'type': tp, 'logic': lg_of(m, c['id'], k)} for k, tp in c['members'].items()]
+            c['members'] = [dict(member=k, type=tp, logic=lg_of(m, c['id'], k), **dict(zip(('takes', 'gives'), data_of(MEM.get((c['id'], k)))))) for k, tp in c['members'].items()]
         w['route'] = {'cards': list(cards.values()), 'groups': groups}
 json.dump(out, open(os.path.join(R, 'map/derived/work.json'), 'w'), indent=1, sort_keys=True)
 for m, v in out.items():

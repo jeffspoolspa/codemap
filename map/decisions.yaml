@@ -775,3 +775,21 @@
   facts: work.json gains a route per way in (cards per class with ordered actions, members with per-method logic from
     logic-sites, other groups). A job on a route shows only the methods that route runs. An entry's own calls are taken
     from call-sites recorded on the endpoint (881 in the codebase).
+- id: d053
+  date: 2026-12-14
+  decision: The how-it-works view is a flow diagram. Every class that takes part in the group's work is always on
+    screen as a collapsed chip in its layer. Picking a way in opens, in place, the classes its work passes through (the
+    rest fade but stay). Each open class is a small diagram - its steps top to bottom in source order, each step a box
+    saying what it takes and gives (read off the signature; the cancellation token and Task<> left out) and, in coral,
+    the condition it sits under. Arrows run from a step to the method it triggers in another class, coloured by what the
+    step does, with dashed arrows from an interface method to the method that fills it in. Replaces d052.
+  why: Carter - all classes visible at once, collapsed, expanding in place for the way in picked; inside the classes a
+    real diagram with arrows showing how each thing is triggered and what it triggers, a complete picture of what
+    happens when each door is hit.
+  facts: work.json steps and route cards carry takes/gives from signatures; access cards carry fills_for (the interface
+    they fill in). POST /{id}/accept - LeadsOfficeApi runs AcceptQuote.Run; AcceptQuote changes Lead.Accept (2 decisions,
+    3 writes), saves through ILeads.Save (LeadStore.Save, 2 decisions), and if first tells the office through
+    ILeadNotices.Accepted (LeadNotices.Accepted); then ReadOfficeLead loads it back to answer.
+  open:
+    - Arrows are routed in gutters beside cards and can pass behind other cards; no crossing count.
+    - Loading through a helper (LeadKey.In takes ILeads, gives Lead) shows as a plain step, not a load.

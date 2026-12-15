@@ -560,9 +560,9 @@ mods_ok = []
 for m in pos:
     try:
         svg, mnote = MV.draw(m, ROWS[m], rowname, pid, FRAME, f'mv{idx[m]}', LCSS)
-        wk = MV.draw_flow(m, ROWS[m], rowname, FRAME, pid, LCSS)
+        wk = MV.draw_flow2(m, ROWS[m], rowname, FRAME, pid, LCSS)
         tabs = ('<div class="mvtabs"><button data-v="work">How it works</button><button data-v="classes">Classes</button></div>'
-                f'<div data-view="work">{wk}{MV.FLOW_NOTE}</div><div data-view="classes" hidden>{svg}{mnote}</div>') if wk else f'{svg}{mnote}'
+                f'<div data-view="work">{wk}{MV.FX_NOTE}</div><div data-view="classes" hidden>{svg}{mnote}</div>') if wk else f'{svg}{mnote}'
         sections.append(f'<section class="pair" id="module-{m}" hidden><p class="back"><a href="#" data-back="1">&larr; The whole codebase</a></p><h2>{esc(m)}, opened</h2>{tabs}</section>'); mods_ok.append(m)
     except Exception as ex: failed.append((m, repr(ex)))
 css += MV.CSS
