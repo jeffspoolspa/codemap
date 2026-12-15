@@ -39,7 +39,7 @@ The tools write into `map/` under the current folder.
     dotnet run --project $CODEMAP/tools/mapper.logic -- . src/Host/Host.csproj
     dotnet run --project $CODEMAP/tools/mapper.graph -- . src/Host/Host.csproj
     # facts derived from them (python 3 with pglast), in this order
-    for s in projects_facts build kinds factory_facts context_facts layers wiring_facts traffic_facts; do
+    for s in projects_facts build kinds factory_facts context_facts layers wiring_facts traffic_facts work_facts; do
       python3 $CODEMAP/tools/mapper.model/$s.py
     done
     # the picture

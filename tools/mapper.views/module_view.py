@@ -168,13 +168,13 @@ def draw(m, rows, rowname, pair_id, frame, prefix, lcss):
                + ''.join(f'\n{v[0]} {long}{"s" if v[0] != 1 else ""} first arrive here' + (f' ({v[1]} written in {frame})' if v[1] else '') for kk, long, _ in KINDS for v in [ways.get(kk)] if v)
                + ''.join(f'\n{"writes" if wr else "reads"} the {n} schema' if typ == 'schema' else f'\ncalls {n}' for (typ, n), wr in touch.get(t, {}).items()))
         if f == 'data':
-            o.append(f'<g class="ch {FCSS[f]}" data-i="{idx[t]}"><title>{esc(tip)}</title><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="2"/></g>'); continue
+            o.append(f'<g class="ch {FCSS[f]}" data-i="{idx[t]}" data-tid="{t}"><title>{esc(tip)}</title><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="2"/></g>'); continue
         name = E[t]['name']; room = int((w - 12 - (len(glyph) * 7 + 3 if glyph else 0) - 8 * len(touch.get(t, {}))) / 5.9)
         label = name if len(name) <= room else name[:max(3, room - 1)] + '…'
         marks = ''.join(f'<circle class="mk {"w" if wr else "r"}" cx="{x + w - 7 - 8 * j}" cy="{y + h / 2}" r="2.6"/>' if typ == 'schema' else f'<rect class="mk p" x="{x + w - 9.5 - 8 * j}" y="{y + h / 2 - 2.5}" width="5" height="5"/>'
                         for j, ((typ, n), wr) in enumerate(touch.get(t, {}).items()))
         gl = f'<text class="gw{" h" if hostw else ""}" x="{x + 5}" y="{y + 14}">{glyph}</text>' if glyph else ''
-        o.append(f'<g class="ch {FCSS[f]}" data-i="{idx[t]}"><title>{esc(tip)}</title><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4"/>{gl}'
+        o.append(f'<g class="ch {FCSS[f]}" data-i="{idx[t]}" data-tid="{t}"><title>{esc(tip)}</title><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4"/>{gl}'
                  f'<text x="{x + 6 + (len(glyph) * 7 + 3 if glyph else 0)}" y="{y + 14}">{esc(label)}</text>{marks}</g>')
 
     def chip(x, y, name, sub, host, go, tip, hl, key):
@@ -252,3 +252,152 @@ def draw(m, rows, rowname, pair_id, frame, prefix, lcss):
             '<p class="note"><b>Not drawn:</b> calls into data classes. A call through an interface goes to the interface, not to the class that fills it in.'
             + (f' {lost_t} could not be followed to a class.' if lost_t else '') + ' Which kind falls under which function is the one thing chosen by hand here, and is a proposal.</p>')
     return svg, note
+
+
+# ===================================================================================================================
+# How a group works: ways in -> jobs and their steps in order -> the domain they change, the stores and doors they use.
+# Facts: map/derived/work.json (work_facts.py). Drawn before the class grid; a job's name opens it among the classes.
+# ===================================================================================================================
+STEP = {   # type -> (glyph, css, words in the hover box)
+    'change': ('◆', 's-ch', 'changes the domain object'), 'ask': ('◇', 's-ak', 'asks the domain object, changes nothing'),
+    'rule': ('◈', 's-ru', 'asks a domain service'), 'store': ('⬇', 's-st', 'loads or saves through the group’s own interface'),
+    'out': ('→', 's-ou', 'calls another group'), 'other-group': ('→', 's-ou', 'calls another group’s class directly'),
+    'job': ('↪', 's-jb', 'runs another job'), 'own': ('↳', 's-ow', 'continues in this job’s own method'),
+    'value': ('·', 's-va', 'makes or reads a value'), 'other': ('·', 's-va', 'calls another class of the group')}
+WCSS = """.wk .card{fill:var(--bg);stroke:var(--ucs);stroke-width:1}.wk .card.dim{opacity:.35}.wk .jt{font-size:13px;font-weight:500;fill:var(--uct)}.wk .jt.go:hover{text-decoration:underline}
+.wk .st{font-size:11px;fill:var(--fg)}.wk .st .w{fill:var(--mu)}.wk .pm{font-size:10.5px;fill:var(--mu);font-style:italic}
+.wk .s-ch{fill:var(--ens)}.wk .s-ak{fill:var(--ens);opacity:.8}.wk .s-ru{fill:var(--ens)}.wk .s-st{fill:var(--rps)}.wk .s-ou{fill:var(--ho)}.wk .s-jb{fill:var(--ucs)}.wk .s-ow{fill:var(--mu)}.wk .s-va{fill:var(--ln)}
+.wk .hd{font-size:12px;font-weight:500;fill:var(--mu);letter-spacing:.04em}.wk .wy{font-size:11px;fill:var(--fg)}.wk .wy.nojob{fill:var(--mu)}.wk .wg{font-size:11.5px;font-weight:500;fill:var(--rut)}
+.wk .dm{fill:var(--en);stroke:var(--ens);stroke-width:1}.wk .dt{font-size:12.5px;font-weight:500;fill:var(--ent)}.wk .dmm{font-size:11px;fill:var(--ent)}.wk .ds{fill:var(--bg);stroke:var(--ens);stroke-width:1;stroke-dasharray:3 2}
+.wk .sb{fill:var(--rp);stroke:var(--rps);stroke-width:1}.wk .sbt{font-size:12px;font-weight:500;fill:var(--rpt)}.wk .sbm{font-size:10.5px;fill:var(--rpt)}
+.wk .wl{fill:none;stroke:var(--ln);stroke-width:1;opacity:.55}.wk .xl{fill:none;stroke:var(--ens);stroke-width:1.3;opacity:0}.wk .ol{fill:none;stroke:var(--ho);stroke-width:1.3;opacity:.8}.wk .stl{fill:none;stroke:var(--rps);stroke-width:1.2;opacity:0}
+.wk.focus .jc:not(.on),.wk.focus .wy:not(.on),.wk.focus .wl:not(.on){opacity:.18}.wk .xl.on,.wk .stl.on{opacity:.9}.wk .wl.on{opacity:1;stroke:var(--fg)}.wk .dmm.on,.wk .sbm.on{font-weight:600;text-decoration:underline}
+.wk .skip{fill:var(--co);font-size:11px}.wk .lb{font-size:11.5px;fill:var(--fg)}.wk .lbn{font-weight:500}
+.mvtabs{display:flex;gap:6px;margin:6px 0 10px}.mvtabs button{font:inherit;font-size:13px;padding:4px 12px;border-radius:14px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);cursor:pointer}.mvtabs button.on{background:var(--uc);border-color:var(--ucs);color:var(--uct)}"""
+CSS += WCSS
+JS += r"""
+document.querySelectorAll('section .mvtabs').forEach(tb=>{const sec=tb.closest('section');const show=v=>{sec.querySelectorAll('[data-view]').forEach(x=>x.hidden=x.dataset.view!==v);tb.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))};
+  tb.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.v)));show('work');
+  sec.querySelectorAll('[data-cls]').forEach(t=>t.addEventListener('click',e=>{e.stopPropagation();show('classes');const g=sec.querySelector(`svg.mv g.ch[data-tid="${t.dataset.cls}"]`);if(g){g.scrollIntoView({block:'center'});g.dispatchEvent(new MouseEvent('mouseenter'))}}))});
+document.querySelectorAll('svg.wk').forEach(svg=>{
+  const clear=()=>{svg.classList.remove('focus');svg.querySelectorAll('.on').forEach(x=>x.classList.remove('on'))};
+  const lite=sel=>{clear();svg.classList.add('focus');svg.querySelectorAll(sel).forEach(x=>x.classList.add('on'))};
+  svg.querySelectorAll('[data-lite]').forEach(g=>{g.addEventListener('mouseenter',()=>lite(g.dataset.lite));g.addEventListener('mouseleave',clear)});
+  let tip=document.getElementById('mvtip'); if(!tip){tip=document.createElement('div');tip.id='mvtip';document.body.appendChild(tip)}
+  svg.querySelectorAll('[data-tip]').forEach(g=>{g.addEventListener('mousemove',e=>{tip.textContent=g.dataset.tip;tip.style.display='block';tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px'});g.addEventListener('mouseleave',()=>{tip.style.display='none'})});
+});
+"""
+
+def draw_work(m, frame, pair_id, prefix):
+    V = json.load(open(os.path.join(R, 'map/derived/work.json'))).get(m)
+    if not V or not V['jobs']: return None
+    D = data(); E = D['E']; W = D['W']
+    jobs = {j['id']: j for j in V['jobs']}
+    order = []
+    for w in V['ways']:
+        for j in w['jobs']:
+            if j not in order: order.append(j)
+    order += [j for j in sorted(jobs, key=lambda j: jobs[j]['name']) if j not in order]
+    XW, XJ, JW, XD, DW, XS = 10, 330, 420, 820, 250, 1110; Wd = XS + 190; LH = 15
+    o = []; lines = []; Y0 = 96
+    # the logic held in each layer, from the facts
+    lb = V['logic_by_layer']; x = 10
+    o.append(f'<text class="hd" x="10" y="20">WHERE THE DECISIONS ARE</text>')
+    for l, c in sorted(lb.items(), key=lambda kv: -kv[1].get('decision', 0)):
+        t = f'{l if l != "ModuleRoot" else "setup file"} {c.get("decision", 0)}' + (f' · writes {c["write"]}' if c.get('write') else '')
+        o.append(f'<text class="lb" x="{x}" y="40"><tspan class="lbn">{esc(t.split(" ")[0])}</tspan> {esc(" ".join(t.split(" ")[1:]))}</text>'); x += 26 + len(t) * 6.3
+    o.append(f'<text class="cs" x="10" y="58">Conditions that read business data, counted where they are written. Writes: a field of a business object is assigned.</text>')
+    for xx, h in ((XW, 'WAYS IN'), (XJ, 'JOBS, STEP BY STEP'), (XD, 'DOMAIN'), (XS, 'STORES AND OTHER GROUPS')): o.append(f'<text class="hd" x="{xx}" y="84">{h}</text>')
+    # jobs
+    jy = {}; y = Y0; steprows = collections.defaultdict(list)
+    for jid in order:
+        j = jobs[jid]; y0 = y; rows = []
+        lg = j['logic']; badge = ' '.join(f'{v} {k}{"s" if v != 1 else ""}' for k, v in lg.items())
+        rows.append(f'<text class="jt go" data-cls="{jid}" x="{XJ + 10}" y="{y + 17}">{esc(j["name"])}</text><text class="cs" x="{XJ + JW - 8}" y="{y + 16}" text-anchor="end">{esc(badge)}</text>')
+        y += 26
+        for pi, p in enumerate(j['parts']):
+            if len(j['parts']) > 1: rows.append(f'<text class="pm" x="{XJ + 12}" y="{y + 11}">{esc(p["member"])}</text>'); y += LH
+            for s in p['steps']:
+                g, css, words = STEP[s['type']]; call = s['call'] + (f'  → {s["to_group"]}' if s.get('to_group') else '')
+                when = s.get('when'); wt = f'  if {when}' if when else ''
+                txt = (call + wt); txt = txt if len(txt) <= 62 else txt[:61] + '…'
+                tip = f'{s["call"]}: {words}' + (f'\nonly when: {when}' if when else '') + f'\n{j["file"]}:{s["line"]}'
+                rows.append(f'<g data-tip="{esc(tip)}"><text class="st" x="{XJ + 14}" y="{y + 11}"><tspan class="{css}">{g}</tspan> {esc(call if len(call) <= 62 else call[:61] + chr(8230))}<tspan class="w">{esc(wt[:max(0, 62 - len(call))] + (chr(8230) if len(call + wt) > 62 else ""))}</tspan></text></g>')
+                steprows[(s['type'], s['class'], s['call'].split('.', 1)[1])].append((jid, y + 7, s))
+                y += LH
+        y += 8
+        o.append(f'<g class="jc" data-j="{jid}"><rect class="card" x="{XJ}" y="{y0}" width="{JW}" height="{y - y0}" rx="8"/>' + ''.join(rows) + '</g>')
+        jy[jid] = (y0, y); y += 12
+    JB = y
+    # ways in, grouped by the class they are written in; laid beside the first job they reach
+    wy = {}; y = Y0; byw = collections.OrderedDict()
+    for w in V['ways']: byw.setdefault(w['written_in'] or '?', []).append(w)
+    for grp, ws in byw.items():
+        o.append(f'<text class="wg" x="{XW}" y="{y + 11}">{esc(grp)}</text>'); y += 17
+        for w in ws:
+            g = {'http': '●', 'background': '▲', 'operator': '■'}.get(w['kind'], '·')
+            nm = w['name'].replace('{group}', '') or '/'; nm = nm if len(nm) <= 40 else nm[:39] + '…'
+            skip = [E[t]['name'] for t in w['reached_directly'] if t in E]
+            tip = f'{w["name"]}\nwritten in {w["written_in"]}' + (f'\nstarts: {", ".join(jobs[j]["name"] for j in w["jobs"])}' if w['jobs'] else '\nstarts no job') + (f'\nreaches without a job: {", ".join(skip)}' if skip else '')
+            lite = ','.join([f'.jc[data-j="{j}"]' for j in w['jobs']] + [f'.wl[data-w="{w["id"]}"]'])
+            o.append(f'<g data-tip="{esc(tip)}" data-lite=\'{lite}\' class="wy{"" if w["jobs"] else " nojob"}"><text class="wy{"" if w["jobs"] else " nojob"}" x="{XW + 6}" y="{y + 11}">{g} {esc(nm)}' + (f'<tspan class="skip"> ↗{len(skip)}</tspan>' if skip else '') + '</text></g>')
+            for j in w['jobs']:
+                a, b = jy[j]; ty = a + 13
+                lines.append(f'<path class="wl" data-w="{w["id"]}" d="M{XW + 270} {y + 7}C{XJ - 30} {y + 7} {XJ - 40} {ty} {XJ - 2} {ty}"/>')
+            y += LH
+        y += 8
+    # domain: aggregate roots and entities with the methods jobs call; then domain services
+    y = Y0; drow = {}
+    for d in V['domain']:
+        if not d['used'] and d['kind'] != 'aggregate-root': continue
+        y0 = y; rows = []
+        cls = 'dm' if d['kind'] != 'domain-service' else 'ds'
+        lg = ' '.join(f'{v} {k}{"s" if v != 1 else ""}' for k, v in d['logic'].items())
+        rows.append(f'<text class="dt go" data-cls="{d["id"]}" x="{XD + 10}" y="{y + 17}">{esc(d["name"])}</text><text class="cs" x="{XD + DW - 8}" y="{y + 16}" text-anchor="end">{esc(d["kind"].replace("-", " "))}</text>')
+        y += 22
+        if lg: rows.append(f'<text class="cs" x="{XD + 10}" y="{y + 9}">{esc(lg)}</text>'); y += 14
+        for mname, typ in d['used'].items():
+            g = STEP[typ][0]; key = (typ, d['id'], mname)
+            callers = sorted({jobs[jid]['name'] for jid, _, _ in steprows.get(key, [])})
+            lite = ','.join(sorted({f'.jc[data-j="{jid}"]' for jid, _, _ in steprows.get(key, [])} | {f'.xl[data-k="{d["id"]}.{mname}"]'}))
+            o_ = f'<g data-tip="{esc(d["name"] + "." + mname + ": " + STEP[typ][2] + chr(10) + "called by " + ", ".join(callers))}" data-lite=\'{lite}\'><text class="dmm" x="{XD + 14}" y="{y + 11}"><tspan class="{STEP[typ][1]}">{g}</tspan> {esc(mname)}</text></g>'
+            rows.append(o_); drow[(d['id'], mname)] = y + 7; y += LH
+        if not d['used']: rows.append(f'<text class="cs" x="{XD + 14}" y="{y + 10}">no job calls it</text>'); y += LH
+        y += 8
+        o.append(f'<rect class="{cls}" x="{XD}" y="{y0}" width="{DW}" height="{y - y0}" rx="8"/>' + ''.join(rows)); y += 12
+    o.append(f'<text class="cs" x="{XD}" y="{y + 10}">and {V["values"]} value objects, {V["events"]} domain event{"s" if V["events"] != 1 else ""}</text>'); y += 24
+    DB = y
+    for (typ, cid, mname), uses in steprows.items():
+        if (cid, mname) not in drow: continue
+        for jid, sy, s in uses:
+            lines.append(f'<path class="xl" data-k="{cid}.{mname}" d="M{XJ + JW} {sy}C{XD - 40} {sy} {XJ + JW + 40} {drow[(cid, mname)]} {XD - 2} {drow[(cid, mname)]}"/>')
+    # stores and other groups
+    y = Y0
+    for st in V['stores']:
+        y0 = y; rows = [f'<text class="sbt" x="{XS + 10}" y="{y + 17}">{esc(st["name"])}</text>']; y += 22
+        rows.append(f'<text class="cs" x="{XS + 10}" y="{y + 9}">filled in by {esc(", ".join(st["filled_by"]) or "none found")}</text>'); y += 14
+        for mn in st['methods']: rows.append(f'<text class="sbm" x="{XS + 14}" y="{y + 11}">{esc(mn)}</text>'); y += 13
+        y += 8; o.append(f'<rect class="sb" x="{XS}" y="{y0}" width="180" height="{y - y0}" rx="8"/>' + ''.join(rows)); y += 12
+    outs = collections.OrderedDict()
+    for j in V['jobs']:
+        for p in j['parts']:
+            for s in p['steps']:
+                if s['type'] in ('out', 'other-group'): outs.setdefault(s['to_group'], []).append((j['id'], s))
+    for grp, uses in outs.items():
+        held = any(d['held_by'] == frame for d in W.get(grp, {}).get('doors', []) if d['from'] == m)
+        tip = f'{m} calls {grp}: ' + ', '.join(sorted({s["call"] for _, s in uses})) + (f'\nthe connecting piece is in {frame}' if held else '') + '\nClick to open the two.'
+        o.append(f'<g class="chip go{" h" if held else ""}" data-go="{pair_id(m, grp)}" data-tip="{esc(tip)}"><rect x="{XS}" y="{y}" width="160" height="30" rx="7"/><text class="h" x="{XS + 10}" y="{y + 19}">{esc(grp)}</text></g>')
+        for jid, s in uses:
+            sy = next(yy for jj, yy, ss in steprows[(s['type'], s['class'], s['call'].split('.', 1)[1])] if jj == jid)
+            lines.append(f'<path class="ol" d="M{XJ + JW} {sy}C{XS - 60} {sy} {XS - 80} {y + 15} {XS - 2} {y + 15}"/>')
+        y += 40
+    Ht = max(JB, DB, y, Y0 + 20) + 20
+    return (f'<svg class="wk" viewBox="0 0 {Wd} {Ht}" width="100%" role="img"><title>How {esc(m)} works</title><desc>Ways in, the jobs they start with each job’s steps in order, the domain they change, and the stores and other groups they use.</desc>'
+            + ''.join(lines) + ''.join(o) + '</svg>')
+
+WORK_NOTE = ('<p class="note"><b>How to read it.</b> Left: every way in, under the class it is written in (● web path, ▲ timer, ■ typed command); a line runs to each job it starts. '
+             'A coral ↗ count: classes it reaches without going through a job. Middle: each job and its steps in the order the code is written, with the condition a step sits under. '
+             '◆ changes a domain object, ◇ asks one, ◈ asks a domain service, ⬇ loads or saves through the group’s own interface, → calls another group, ↪ runs another job, ↳ continues in its own method, · makes or reads a value. '
+             'Right: the domain objects and the methods jobs call on them, then the interfaces jobs load and save through, then other groups. <b>Point at</b> a way in, a domain method or a step for what it connects to. <b>Click a job or domain name</b> to find it among the classes.</p>'
+             '<p class="note"><b>Limits.</b> A change counts only assignments to a field, through the object’s own methods; adding to a list is not counted yet (so <code>Lead.Note</code> shows as asking). '
+             'Where a store writes its schema is not traced through the database context yet. A way in that reaches no job may still do work in its entry class.</p>')

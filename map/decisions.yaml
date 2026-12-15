@@ -729,3 +729,23 @@
   open:
     - All calls at once is a tangle for any group over a few dozen classes; pointing is the main way to read it.
     - Names inside queries still read as schemas (public, office with no owner).
+- id: d050
+  date: 2026-12-14
+  decision: An opened group first shows how it works, with the classes one tab away. Left, every way in under the
+    class it is written in, with a line to each job it starts. Middle, each job (an application-service class) and its
+    steps in the order the code is written, each with the condition it sits under, typed by what it reaches - changes
+    a domain object, asks one, asks a domain service, loads or saves through the group's own interface, calls another
+    group, runs another job, continues in its own method, makes or reads a value. Right, the domain objects with the
+    methods jobs call on them, the interfaces jobs load and save through, and other groups. On top, where the
+    group's decisions are written, by layer. Clicking a job or domain name opens it among the classes.
+  why: Carter - looking at the classes it is not obvious how Leads works; that should be what this level shows, with
+    the classes as the drill-down. Show DDD parts, and make business logic outside the domain visible.
+  facts: tools/mapper.model/work_facts.py -> map/derived/work.json, from call-sites (order and conditions), kinds,
+    logic-sites (decisions, writes) and wiring. A method changes its object when it assigns a field itself or through
+    another method of the same class. Leads - 14 jobs, 31 ways in (10 reach no job), 2 aggregate roots (Lead, FollowUp),
+    decisions Presentation 167, Domain 151, Application 106, Infrastructure 57, Acl 30.
+  open:
+    - Adding to a list is not counted as a change (Lead.Note shows as asking).
+    - A store's schema is not traced through the database context, so stores show what fills them in, not the schema.
+    - A decision is any condition that reads business data, including plain checks; it marks where to look.
+    - Lines to other groups cross the domain column.
