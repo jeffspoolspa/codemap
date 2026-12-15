@@ -714,3 +714,18 @@
   next: refactor the Leads module to hold the real layers, using the map. Re-extract first - jpsinternal main is at
     322a7c5, the facts are from 4cf614d, and a Leads change was merged in between. Changes to src go through
     scripts/start.sh as CLAUDE.md says.
+- id: d049
+  date: 2026-12-14
+  decision: An opened group shows every class, inside the layer it sits in, marked by what it does, instead of boxes
+    that group classes by function in columns. A class is a chip whose fill is its function; classes that only carry
+    values are small unnamed tiles under the others in their row. Calls between classes are drawn when you point at a
+    class (what it calls dark, what calls it orange), or all at once with a switch. Ways in, stored data, other
+    programs and doors to other groups attach to the exact class they reach.
+  why: Carter - at this level show the actual classes by layer, sorted or coloured by their function, not columns.
+    The columns mostly repeated the layers (d047 findings).
+  facts: re-extracted at jpsinternal 0cd3ecc. Leads changed most (100 files, about 10,000 lines removed) and now has
+    an Acl folder (17 classes); a new project, Onboarding, is empty and not loaded by Host. 60 doors between groups
+    (was 73); Leads asks Accounts and Operations through one door each, both connected in Host, and nothing calls in.
+  open:
+    - All calls at once is a tangle for any group over a few dozen classes; pointing is the main way to read it.
+    - Names inside queries still read as schemas (public, office with no owner).

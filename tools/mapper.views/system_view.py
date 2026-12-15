@@ -563,6 +563,7 @@ for m in pos:
         sections.append(f'<section class="pair" id="module-{m}" hidden><p class="back"><a href="#" data-back="1">&larr; The whole codebase</a></p><h2>{esc(m)}, opened</h2>{svg}{mnote}</section>'); mods_ok.append(m)
     except Exception as ex: failed.append((m, repr(ex)))
 css += MV.CSS
+js += MV.JS
 page = f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The whole codebase</title><style>{css}</style></head><body><section id="sys">' + '\n'.join(o) + note + '</section>' + '\n'.join(sections) + f'<script>{js}</script></body></html>'
 open('map/view/system.html', 'w').write(page)
 print('map/view/system.html', {'ways': n_ways, 'outside': n_out, 'schemas': n_sch, 'lines between boxes': len(pairs), 'links in host': len(VIA), 'pair pictures': len(sections), 'failed': failed, 'crossings': N_CROSS, 'overlaps': N_OVER, 'shared': SHARED, 'alone': alone,

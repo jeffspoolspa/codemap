@@ -1,44 +1,46 @@
 #!/usr/bin/env python3
-"""One group opened: its layers as rows, and inside each row its classes sorted by what they do. Drawn from the facts.
+"""One group opened: every class of it, inside the layer it sits in, marked by what it does. Drawn from the facts.
 
-  row        a layer of the project: the first folder under it, in the same order as on the whole-codebase picture
-  column     a function: what a class does, read off its kind (map/derived/kinds.jsonl, decided by rules over the facts,
-             each class carrying the rule that settled it). The table FUNCTIONS below says which kinds fall under which
-             function and is the only thing chosen here; it is a proposal until ruled.
-  cell       the classes of one layer with one function: how many, and the two with the most members by name
-  wire       classes of one cell call classes of another (calls the compiler resolved to a member of that class;
-             a call made through an interface is drawn to the interface, where the code points). Width: how many
-             class-to-class pairs. A dashed wire: classes of one cell implement interfaces of the other.
-  shapes     above a cell: ways in that first arrive in a class of that cell (wiring.json arrives_at)
-  left       other groups that call in, with a line to every cell a call lands in (lands_at)
-  right      other groups this one calls, with a line from the cell that holds the interface it calls through
-  beneath    every schema and other program a class of this group touches, with a line from the cell (reach)
+  row         a layer of the project: the first folder under it, in the order of the whole-codebase picture
+  chip        one class. Its fill says what it does (FUNCTIONS below): the function is read off its kind
+              (map/derived/kinds.jsonl, decided by rules over the facts; each class carries the rule that settled it).
+              Classes that only carry values (data) are small tiles with no name, so they take little room; point at
+              one for its name. Within a row, chips are sorted by function in the order work usually passes, then name.
+  wire        one class calls another (a call the compiler resolved to a member of that class; a call through an
+              interface goes to the interface). All wires are drawn when there are few; pointing at a class always
+              shows its own: what it calls and what calls it, and nothing else.
+  shapes      in a chip: ways in that first arrive in that class (wiring.json arrives_at)
+  left        other groups that call in, with a line to every class a call lands in (lands_at)
+  right       other groups this one calls, with a line from the interface it calls through
+  marks       at a chip's right end: the class touches stored data (filled circle writes, open only reads) or another
+              program (square). Beneath: every schema and program; pointing at one lights the classes that touch it.
 
-Not drawn: calls into the data column (a call to a method of a value), and calls inside one cell beyond their count.
-Used by system_view, which embeds one of these per group:  MV.draw(m, rows, rowname, pair_id, frame, prefix)
+The function of a class is the only thing chosen here (FUNCTIONS): which kinds fall under which. A proposal until ruled.
+Used by system_view, which embeds one of these per group:  MV.draw(m, rows, rowname, pair_id, frame, prefix, lcss)
 """
-import json, os, collections, html, math
+import json, os, collections, html
 R = os.getcwd()
 esc = html.escape
 
-# what a class does -> the kinds that fall under it. Order is the order of the columns: the way work usually passes.
 FUNCTIONS = [
     ('entry',     'entry',     'Code a way in is written in. It receives a request and passes it on.',                          ['driving-adapter']),
     ('sequence',  'sequence',  'Runs the steps of one piece of work in order, by calling other classes. Decides little itself.', ['application-service']),
     ('logic',     'logic',     'Decides. The rules of the business, and the things those rules are about.',                     ['domain-service', 'aggregate-root', 'entity', 'mapper']),
     ('interface', 'interface', 'A promise with no code behind it: what can be asked, not how it is done.',                      ['port', 'repository']),
     ('access',    'access',    'Touches stored data or another program.',                                                       ['repository-implementation', 'adapter', 'query-handler', 'unit-of-work']),
-    ('data',      'data',      'Carries values from one place to another and does nothing itself.',                             ['dto', 'read-model', 'command', 'value-object', 'enumeration', 'persistence-model', 'domain-event', 'exception', 'configuration']),
     ('other',     'other',     'Setup code that connects the parts at start, and classes no rule could sort.',                  ['composition-root', 'utility', 'unclassified']),
+    ('data',      'data',      'Carries values from one place to another and does nothing itself.',                             ['dto', 'read-model', 'command', 'value-object', 'enumeration', 'persistence-model', 'domain-event', 'exception', 'configuration']),
 ]
 FKEY = {k: f[0] for f in FUNCTIONS for k in f[3]}
 FIDX = {f[0]: i for i, f in enumerate(FUNCTIONS)}
-QUIET = {'data', 'other'}                           # columns that are not wired: data does not call, and "other" is not a function
+FCSS = {'entry': 'f-en', 'sequence': 'f-sq', 'logic': 'f-lg', 'interface': 'f-if', 'access': 'f-ac', 'other': 'f-ot', 'data': 'f-da'}
+KINDS = [('operator', 'typed command', '■'), ('request', 'web path', '●'), ('schedule', 'timer', '▲')]
+ALL_WIRES_UNDER = 0                                 # draw every wire at the start when there are at most this many; the switch under the picture draws them all
 
 _D = {}
 def data():
     if _D: return _D
-    E = {}; member_top = {}; nmem = collections.Counter()
+    E = {}
     for l in open(os.path.join(R, 'map/model/elements.jsonl')):
         e = json.loads(l)
         if e['level'] in ('type', 'member', 'entry'): E[e['id']] = e
@@ -47,186 +49,202 @@ def data():
         while e and e['level'] != 'type': e = E.get(e.get('in_type') or e.get('parent') or '')
         while e and (e.get('parent') or '').startswith('type:'): e = E.get(e['parent'])
         return e['id'] if e else None
-    for i, e in E.items():
-        if e['level'] == 'member':
-            t = top(i)
-            if t: nmem[t] += 1
     K = {}
     for l in open(os.path.join(R, 'map/derived/kinds.jsonl')):
         k = json.loads(l); K[k['id']] = k
-    calls = set(); impl = set()
+    calls = collections.Counter()
     for l in open(os.path.join(R, 'map/model/relations.jsonl')):
         r = json.loads(l)
         if r['type'] == 'calls' and r.get('sub') in (None, 'direct', 'domain'):
             a, b = top(r['src']), top(r['dst'])
-            if a and b and a != b and E[a].get('module') == E[b].get('module'): calls.add((a, b))
-        elif r['type'] == 'implements':
-            a, b = top(r['src']), top(r['dst'])
-            if a and b and a != b and E[a].get('module') == E[b].get('module'): impl.add((a, b))
-    _D.update(E=E, K=K, top=top, nmem=nmem, calls=calls, impl=impl,
-              W=json.load(open(os.path.join(R, 'map/derived/wiring.json'))), CX=json.load(open(os.path.join(R, 'map/derived/context.json'))))
+            if a and b and a != b and E[a].get('module') == E[b].get('module'): calls[(a, b)] += 1
+    _D.update(E=E, K=K, top=top, calls=calls, W=json.load(open(os.path.join(R, 'map/derived/wiring.json'))))
     return _D
 
-KINDS = [('operator', 'typed command', '■'), ('request', 'web path', '●'), ('schedule', 'timer', '▲')]
-CSS = """.mv .band{fill:var(--mod);stroke:var(--bd);stroke-width:.5}.mv .cell{fill:var(--bg);stroke:var(--ads);stroke-width:.9}.mv .cell.q{stroke:var(--bd);stroke-dasharray:3 3}
-.mv .cn{font-size:15px;font-weight:500}.mv .cc{font-size:9.5px;fill:var(--mu)}.mv .ch{font-size:12px;fill:var(--fg);font-weight:500}.mv .cs{font-size:10px;fill:var(--mu)}
-.mv .w{fill:none;stroke:var(--ln);opacity:.75}.mv .w.im{stroke-dasharray:4 4;opacity:.6}.mv .wi{fill:none;stroke:var(--ucs);opacity:.7}.mv .wo{fill:none;stroke:var(--ucs);opacity:.7}
-.mv .wh{stroke:var(--ho)}.mv .ws{fill:none;stroke:var(--rps);opacity:.7;stroke-width:1.2}.mv .ws.rd{stroke-dasharray:4 3}.mv .wp{fill:none;stroke:var(--ads);opacity:.7;stroke-width:1.2}
+CSS = """.mv .band{fill:var(--mod);stroke:var(--bd);stroke-width:.5}.mv .ch rect{stroke-width:1}.mv .ch text{font-size:10.5px;pointer-events:none}
+.mv .f-en rect{fill:var(--ru);stroke:var(--rus)}.mv .f-sq rect{fill:var(--uc);stroke:var(--ucs)}.mv .f-lg rect{fill:var(--en);stroke:var(--ens)}
+.mv .f-if rect{fill:var(--bg);stroke:var(--ucs);stroke-dasharray:3 2}.mv .f-ac rect{fill:var(--rp);stroke:var(--rps)}.mv .f-ot rect{fill:var(--ad);stroke:var(--ads)}
+.mv .f-da rect{fill:var(--ln);stroke:none;opacity:.5}.mv .f-en text{fill:var(--rut)}.mv .f-sq text,.mv .f-if text{fill:var(--uct)}.mv .f-lg text{fill:var(--ent)}.mv .f-ac text{fill:var(--rpt)}.mv .f-ot text{fill:var(--adt)}
+.mv .cw{fill:none;stroke:var(--ln);stroke-width:1;opacity:.5}.mv .cw.on{stroke:var(--fg);opacity:.95;stroke-width:1.5}.mv .cw.in{stroke:var(--co)}
+.mv .ch{transition:opacity .1s}.mv.focus .ch:not(.lg){opacity:.15}.mv.focus .ch.hi{opacity:1}.mv.focus .cw{opacity:.05}.mv.focus .cw.on{opacity:.95}.mv.focus .dl,.mv.focus .sl{opacity:.1}.mv.focus .dl.on,.mv.focus .sl.on{opacity:1}
+.mv .dl{fill:none;stroke:var(--ucs);stroke-width:1.4;opacity:.85}.mv .dl.h{stroke:var(--ho)}.mv .sl{fill:none;stroke:var(--rps);stroke-width:1.1;opacity:.6}.mv .sl.rd{stroke-dasharray:4 3}.mv .sl.p{stroke:var(--ads)}
 .mv .chip rect{fill:var(--bg);stroke:var(--ucs);stroke-width:1}.mv .chip.h rect{stroke:var(--ho)}.go{cursor:pointer}.go:hover rect{fill:var(--uc)}.go:hover text.h{text-decoration:underline}
-.mv .bd{font-size:10px;fill:var(--fg)}.mv .bd .hb{fill:var(--ho)}.mv .lay text{font-size:12px}.mv .self{font-size:9.5px;fill:var(--mu)}
-.mv .fo ellipse,.mv .fo rect,.mv .fo path{stroke:var(--co)}table.fn{max-width:1100px;margin:8px auto;border-collapse:collapse;font-size:13px}table.fn td,table.fn th{text-align:left;vertical-align:top;padding:4px 10px 4px 0;border-top:1px solid var(--bd)}table.fn th{font-weight:500;border-top:none;color:var(--mu)}"""
+.mv .cs{font-size:10px;fill:var(--mu)}.mv .lt2{font-size:12.5px;font-weight:500}.mv .mk.w{fill:var(--rps)}.mv .mk.r{fill:var(--bg);stroke:var(--rps);stroke-width:1.2}.mv .mk.p{fill:var(--bg);stroke:var(--ads);stroke-width:1.2}
+.mv .gw{fill:var(--fg);font-size:9px}.mv .gw.h{fill:var(--ho)}.mv .fo ellipse,.mv .fo rect,.mv .fo path{stroke:var(--co)}.mv .lg text{font-size:11px;fill:var(--fg)}
+table.fn{max-width:1100px;margin:8px auto;border-collapse:collapse;font-size:13px}table.fn td,table.fn th{text-align:left;vertical-align:top;padding:4px 10px 4px 0;border-top:1px solid var(--bd)}table.fn th{font-weight:500;border-top:none;color:var(--mu)}"""
+
+JS = r"""
+document.querySelectorAll('svg.mv').forEach(svg=>{
+  const W=JSON.parse(svg.querySelector('script.mvdata').textContent); const NS='http://www.w3.org/2000/svg';
+  const layer=svg.querySelector('g.wires'); const chips={}; svg.querySelectorAll('g.ch[data-i]').forEach(g=>chips[g.dataset.i]=g);
+  const out={}, inn={}; W.e.forEach(([a,b])=>{(out[a]=out[a]||[]).push(b);(inn[b]=inn[b]||[]).push(a)});
+  const P=W.p; const path=(a,b)=>{const [ax,ay,aw,ah]=P[a],[bx,by,bw,bh]=P[b];
+    if(Math.abs(ay-by)<4){const x1=ax+aw/2,x2=bx+bw/2,y=ay-1,lift=Math.min(26,8+Math.abs(x2-x1)*.08);return `M${x1} ${y}C${x1} ${y-lift} ${x2} ${y-lift} ${x2} ${y-3}`}
+    const down=by>ay;const x1=ax+aw/2,x2=bx+bw/2,y1=down?ay+ah:ay,y2=down?by-2:by+bh+2,k=(y2-y1)*.45;return `M${x1} ${y1}C${x1} ${y1+k} ${x2} ${y2-k} ${x2} ${y2}`};
+  const mk=(a,b,cls)=>{const p=document.createElementNS(NS,'path');p.setAttribute('d',path(a,b));p.setAttribute('class','cw '+cls);p.setAttribute('marker-end',`url(#${W.m})`);layer.appendChild(p);return p};
+  let alls=[]; const drawAll=on=>{alls.forEach(p=>p.remove());alls=on?W.e.map(([a,b])=>mk(a,b,'')):[]}; drawAll(W.all);
+  const sec=svg.closest('section'); const tg=sec&&sec.querySelector('input.mvall'); if(tg){tg.checked=W.all;tg.addEventListener('change',()=>drawAll(tg.checked))};
+  let tmp=[]; const clear=()=>{tmp.forEach(p=>p.remove());tmp=[];svg.classList.remove('focus');svg.querySelectorAll('.hi,.on').forEach(x=>x.classList.remove('hi','on'))};
+  const focus=(ids,lines)=>{clear();svg.classList.add('focus');ids.forEach(i=>chips[i]&&chips[i].classList.add('hi'));(lines||[]).forEach(l=>l.classList.add('on'))};
+  Object.entries(chips).forEach(([i,g])=>{
+    g.addEventListener('mouseenter',()=>{const o=out[i]||[],n=inn[i]||[];focus([i,...o,...n],[...svg.querySelectorAll(`[data-c~="${i}"]`)]);
+      o.forEach(b=>tmp.push(mk(i,b,'on')));n.forEach(a=>tmp.push(mk(a,i,'on in')))});
+    g.addEventListener('mouseleave',clear)});
+  svg.querySelectorAll('[data-hl]').forEach(g=>{g.addEventListener('mouseenter',()=>focus(g.dataset.hl.split(' '),[...svg.querySelectorAll(`[data-k="${g.dataset.k}"]`)]));g.addEventListener('mouseleave',clear)});
+});
+"""
 
 def draw(m, rows, rowname, pair_id, frame, prefix, lcss):
-    """rows: the layers of the group in order [(name, classes, share)], as the whole-codebase picture has them."""
-    D = data(); E, K, top, W, CX = D['E'], D['K'], D['top'], D['W'], D['CX']
+    D = data(); E, K, top, W = D['E'], D['K'], D['top'], D['W']
     lay = lambda t: E[t].get('layer') or 'ModuleRoot'
-    fn = lambda t: FKEY.get((K.get(t) or {}).get('kind') or 'unclassified', 'other')
+    kind = lambda t: (K.get(t) or {}).get('kind') or 'unclassified'
+    fn = lambda t: FKEY.get(kind(t), 'other')
     mine = [t for t, e in E.items() if e['level'] == 'type' and e.get('module') == m and not (e.get('parent') or '').startswith('type:')]
     rown = [n for n, _, _ in rows]
-    layers = rown + sorted({lay(t) for t in mine} - set(rown))          # a layer with classes but no row on the big picture still gets one here
-    cell_of = {t: (lay(t), fn(t)) for t in mine}
-    cells = collections.defaultdict(list)
-    for t in mine: cells[cell_of[t]].append(t)
+    layers = rown + sorted({lay(t) for t in mine} - set(rown))
+    by_layer = {l: sorted([t for t in mine if lay(t) == l], key=lambda t: (FIDX[fn(t)], E[t]['name'])) for l in layers}
+    idx = {t: str(i) for i, t in enumerate(sorted(mine))}
     def cof(t):
-        t = top(t) if t not in cell_of else t
-        return cell_of.get(t)
-    wires = collections.Counter(); selfc = collections.Counter(); impls = collections.Counter()
-    for a, b in sorted(D['calls']):
-        if a in cell_of and b in cell_of:
-            ca, cb = cell_of[a], cell_of[b]
-            if cb[1] in QUIET or ca[1] in QUIET: continue
-            if ca == cb: selfc[ca] += 1
-            else: wires[(ca, cb)] += 1
-    for a, b in sorted(D['impl']):
-        if a in cell_of and b in cell_of and cell_of[a] != cell_of[b] and cell_of[a][1] not in QUIET: impls[(cell_of[a], cell_of[b])] += 1
+        t = t if t in idx else top(t)
+        return t if t in idx else None
 
-    # ---- geometry
-    XL, LW, CW, CH, CWD = 168, 104, 100, 48, 88     # left zone for callers, layer label, column pitch, cell height, cell width
-    RG = 46                                         # gap above each row of cells: room for the shapes and for wires that run along a row
-    cols = [f for f in FUNCTIONS]
-    GX = XL + LW; GW = CW * len(cols); XR = GX + GW + 34; Wd = XR + 170
-    Y0 = 46; rowy = {l: Y0 + i * (CH + RG) + RG for i, l in enumerate(layers)}
-    GB = Y0 + len(layers) * (CH + RG) + 10          # bottom of the grid
-    def box(c): l, f = c; return (GX + FIDX[f] * CW + (CW - CWD) / 2, rowy[l], CWD, CH)
-    def ctr(c): x, y, w, h = box(c); return x + w / 2, y + h / 2
-    o = []; back = []; bands = []; front = []                   # drawn in this order: the rows, then every line, then the boxes on top
-    o.append(f'<defs><marker id="{prefix}a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>')
-    mk = f' marker-end="url(#{prefix}a)"'
-    for f in cols:
-        o.append(f'<g><title>{esc(f[1])}: {esc(f[2])} Kinds: {esc(", ".join(f[3]))}.</title><text class="ch" x="{GX + FIDX[f[0]] * CW + CW / 2}" y="{Y0 + 6}" text-anchor="middle">{esc(f[1])}</text></g>')
+    # ---- geometry: chips flow left to right inside their row, wrapping; data tiles in a strip under them
+    XL, LBL = 176, 118; GX = XL + LBL; GW = 760; CW, CH, CG = 144, 20, 8; DW, DH, DG = 11, 10, 3
+    XR = GX + GW + 40; Wd = XR + 170; Y0 = 60
+    pos = {}; bands = []; y = Y0
     for l in layers:
-        y = rowy[l]; n = sum(len(v) for c, v in cells.items() if c[0] == l)
-        bands.append(f'<rect class="band" x="{XL}" y="{y - 6}" width="{LW + GW}" height="{CH + 12}" rx="8"/><g class="lay {lcss.get(l, "ad")}"><text class="lt" x="{XL + 10}" y="{y + CH / 2 - 2}">{esc(rowname(m, l))}</text></g><text class="cs" x="{XL + 10}" y="{y + CH / 2 + 12}">{n} class{"es" if n != 1 else ""}</text>')
-    # ---- wires between cells
-    def wire(ca, cb, n, cls, tip, arrow=True):
-        (ax, ay, aw, ah), (bx, by, bw, bh) = box(ca), box(cb); sw = 1 + math.log2(n) * .7
-        if ca[0] == cb[0]:                           # along one row: over the top when the work moves right, under when it moves back
-            fwd = FIDX[cb[1]] > FIDX[ca[1]]; x1 = ax + aw / 2 + (10 if fwd else -10); x2 = bx + bw / 2 + (-10 if fwd else 10)
-            if abs(FIDX[cb[1]] - FIDX[ca[1]]) == 1 and fwd: d = f'M{ax + aw} {ay + ah / 2 - 8}L{bx - 2} {by + bh / 2 - 8}'
-            elif abs(FIDX[cb[1]] - FIDX[ca[1]]) == 1: d = f'M{ax} {ay + ah / 2 + 8}L{bx + bw + 2} {by + bh / 2 + 8}'
-            else:
-                yy = ay - 4 if fwd else ay + ah + 4; bend = (-16 - 3 * abs(FIDX[cb[1]] - FIDX[ca[1]])) if fwd else (16 + 3 * abs(FIDX[cb[1]] - FIDX[ca[1]]))
-                d = f'M{x1} {yy + (4 if fwd else -4)}C{x1} {yy + bend} {x2} {yy + bend} {x2} {yy + (2 if fwd else -2)}'
-        else:
-            down = rowy[cb[0]] > rowy[ca[0]]; dx = (FIDX[cb[1]] - FIDX[ca[1]]); sh = max(-26, min(26, dx * 9))
-            x1 = ax + aw / 2 + sh; x2 = bx + bw / 2 - sh; y1 = ay + ah if down else ay; y2 = by - 2 if down else by + bh + 2; k = (y2 - y1) * .5
-            d = f'M{x1} {y1}C{x1} {y1 + k} {x2} {y2 - k} {x2} {y2}'
-        back.append(f'<g><title>{esc(tip)}</title><path class="{cls}" style="stroke-width:{sw:.1f}" d="{d}"{mk if arrow else ""}/></g>')
-    nm = lambda c: f'{rowname(m, c[0])} {c[1]}'
-    for (ca, cb), n in sorted(wires.items(), key=lambda kv: (-kv[1], str(kv[0]))):
-        wire(ca, cb, n, 'w', f'{nm(ca)} calls {nm(cb)}: {n} class-to-class pair{"s" if n != 1 else ""}')
-    for (ca, cb), n in sorted(impls.items(), key=lambda kv: (-kv[1], str(kv[0]))):
-        wire(ca, cb, n, 'w im', f'{nm(ca)} fills in {nm(cb)}: {n} class{"es" if n != 1 else ""} there implement an interface here', arrow=False)
-    # ---- cells
-    for c in sorted(cells, key=lambda c: (layers.index(c[0]), FIDX[c[1]])):
-        ts = sorted(cells[c], key=lambda t: (-D['nmem'][t], E[t]['name'])); x, y, w, h = box(c)
-        kc = collections.Counter((K.get(t) or {}).get('kind') or 'unclassified' for t in ts)
-        tip = f'{nm(c)}: {len(ts)} class{"es" if len(ts) != 1 else ""} (' + ', '.join(f'{n} {k}' for k, n in kc.most_common()) + '). ' + ', '.join(E[t]['name'] for t in ts[:14]) + (', ...' if len(ts) > 14 else '')
-        cut = lambda s_: s_ if len(s_) <= 13 else s_[:12] + '…'
-        o.append(f'<g><title>{esc(tip)}</title><rect class="cell{" q" if c[1] in QUIET else ""}" x="{x}" y="{y}" width="{w}" height="{h}" rx="6"/><text class="cn" x="{x + 8}" y="{y + 18}">{len(ts)}</text>'
-                 + (f'<text class="self" x="{x + w - 6}" y="{y + 14}" text-anchor="end">⟲ {selfc[c]}</text>' if selfc[c] else '')
-                 + ''.join(f'<text class="cc" x="{x + 8}" y="{y + 31 + 11 * i}">{esc(cut(E[t]["name"]))}</text>' for i, t in enumerate(ts[:2])) + '</g>')
-    # ---- ways in: shapes above the cell they first arrive in
-    arr = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0])); lost = collections.Counter()
-    for wy in W[m]['ways']:
+        ts = by_layer[l]; big = [t for t in ts if fn(t) != 'data']; small = [t for t in ts if fn(t) == 'data']
+        y0 = y; y += 26                             # room above the chips for wires that run along a row
+        per = GW // (CW + CG)
+        for i, t in enumerate(big):
+            if i and i % per == 0: y += CH + 16
+            pos[t] = (GX + (i % per) * (CW + CG), y, CW, CH)
+        if big: y += CH + 10
+        perd = GW // (DW + DG)
+        for i, t in enumerate(small):
+            if i and i % perd == 0: y += DH + DG
+            pos[t] = (GX + (i % perd) * (DW + DG), y, DW, DH)
+        if small: y += DH + 4
+        y = max(y + 8, y0 + 46)
+        bands.append((l, y0, y - y0, len(ts)))
+        y += 10
+    GB = y
+
+    head = []; bandsvg = []; back = []; o = []; front = []
+    head.append(f'<defs><marker id="{prefix}a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>')
+    mk = f' marker-end="url(#{prefix}a)"'
+    fcount = collections.Counter(fn(t) for t in mine); lx = GX
+    for f in FUNCTIONS:
+        if not fcount[f[0]]: continue
+        w_ = 11 if f[0] == 'data' else 24; h_ = 10 if f[0] == 'data' else 14
+        head.append(f'<g class="lg ch {FCSS[f[0]]}"><title>{esc(f[1])}: {esc(f[2])} Kinds: {esc(", ".join(f[3]))}.</title><rect x="{lx}" y="{26 + (14 - h_) / 2}" width="{w_}" height="{h_}" rx="3"/><text x="{lx + w_ + 6}" y="37">{esc(f[1])} {fcount[f[0]]}</text></g>')
+        lx += w_ + 22 + (len(f[1]) + len(str(fcount[f[0]])) + 1) * 6.4
+    for l, y0, h, n in bands:
+        bandsvg.append(f'<rect class="band" x="{XL}" y="{y0}" width="{LBL + GW + 14}" height="{h}" rx="8"/><g class="lay {lcss.get(l, "ad")}"><text class="lt2" x="{XL + 10}" y="{y0 + 20}">{esc(rowname(m, l))}</text></g><text class="cs" x="{XL + 10}" y="{y0 + 34}">{n} class{"es" if n != 1 else ""}</text>')
+
+    win = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0])); lost = collections.Counter()
+    for wy in W.get(m, {}).get('ways', []):
         cs = {cof(t) for t in wy.get('arrives_at', [])} - {None}
         if not cs: lost[wy['kind']] += 1
-        for c in cs: arr[c][wy['kind']][0] += 1; arr[c][wy['kind']][1] += frame in wy.get('written_in', {})
-    for c, by_kind in arr.items():
-        x, y, w, h = box(c); parts = []
-        for k, long, g in KINDS:
-            if k in by_kind:
-                n, hn = by_kind[k]; parts.append((f'<tspan{" class=\"hb\"" if hn == n else ""}>{g} {n}</tspan>', f'{n} {long}{"s" if n != 1 else ""}' + (f' ({hn} written in {frame})' if hn else '')))
-        o.append(f'<g><title>{esc(nm(c))}: {esc(", ".join(t for _, t in parts))} first arrive here</title><text class="bd" x="{x + 2}" y="{y - 5}">{"  ".join(p for p, _ in parts)}</text></g>')
-    # ---- other groups: callers on the left, the called on the right
-    def chip(x, y, name, sub, host, go, tip):
-        return (f'<g class="chip go{" h" if host else ""}" data-go="{go}"><title>{esc(tip)}</title><rect x="{x}" y="{y}" width="150" height="34" rx="7"/>'
+        for c in cs: win[c][wy['kind']][0] += 1; win[c][wy['kind']][1] += frame in wy.get('written_in', {})
+    items = collections.OrderedDict(); touch = collections.defaultdict(dict)
+    for r in W.get(m, {}).get('reach', []):
+        key = ('schema', r['schema']) if r['to'] == 'schema' else ('outside', r['name'])
+        e = items.setdefault(key, {'cls': {}, 'owner': r.get('owner')})
+        for t in r.get('class_ids', []):
+            c = cof(t)
+            if c: e['cls'][c] = e['cls'].get(c, False) or bool(r.get('write')); touch[c][key] = e['cls'][c]
+
+    for t in sorted(pos, key=lambda t: (pos[t][1], pos[t][0])):
+        x, y, w, h = pos[t]; f = fn(t); k = K.get(t) or {}
+        ways = win.get(t, {}); glyph = ''.join(f'{g}{ways[kk][0] if ways[kk][0] > 1 else ""}' for kk, _, g in KINDS if kk in ways)
+        hostw = any(v[1] for v in ways.values())
+        tip = (f'{E[t]["name"]} ({kind(t)}, function: {f})\n{rowname(m, lay(t))} · {E[t].get("file", "")}'
+               + (f'\nsorted by rule: {k.get("rule")}' if k.get('rule') else '')
+               + ''.join(f'\n{v[0]} {long}{"s" if v[0] != 1 else ""} first arrive here' + (f' ({v[1]} written in {frame})' if v[1] else '') for kk, long, _ in KINDS for v in [ways.get(kk)] if v)
+               + ''.join(f'\n{"writes" if wr else "reads"} the {n} schema' if typ == 'schema' else f'\ncalls {n}' for (typ, n), wr in touch.get(t, {}).items()))
+        if f == 'data':
+            o.append(f'<g class="ch {FCSS[f]}" data-i="{idx[t]}"><title>{esc(tip)}</title><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="2"/></g>'); continue
+        name = E[t]['name']; room = int((w - 12 - (len(glyph) * 7 + 3 if glyph else 0) - 8 * len(touch.get(t, {}))) / 5.9)
+        label = name if len(name) <= room else name[:max(3, room - 1)] + '…'
+        marks = ''.join(f'<circle class="mk {"w" if wr else "r"}" cx="{x + w - 7 - 8 * j}" cy="{y + h / 2}" r="2.6"/>' if typ == 'schema' else f'<rect class="mk p" x="{x + w - 9.5 - 8 * j}" y="{y + h / 2 - 2.5}" width="5" height="5"/>'
+                        for j, ((typ, n), wr) in enumerate(touch.get(t, {}).items()))
+        gl = f'<text class="gw{" h" if hostw else ""}" x="{x + 5}" y="{y + 14}">{glyph}</text>' if glyph else ''
+        o.append(f'<g class="ch {FCSS[f]}" data-i="{idx[t]}"><title>{esc(tip)}</title><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4"/>{gl}'
+                 f'<text x="{x + 6 + (len(glyph) * 7 + 3 if glyph else 0)}" y="{y + 14}">{esc(label)}</text>{marks}</g>')
+
+    def chip(x, y, name, sub, host, go, tip, hl, key):
+        return (f'<g class="chip go{" h" if host else ""}" data-go="{go}" data-hl="{hl}" data-k="{key}"><title>{esc(tip)}</title><rect x="{x}" y="{y}" width="150" height="34" rx="7"/>'
                 f'<text class="h" x="{x + 10}" y="{y + 15}">{esc(name)}</text><text class="cs" x="{x + 10}" y="{y + 28}">{esc(sub)}</text></g>')
     ins = collections.OrderedDict()
-    for d in W[m]['doors']:
-        e = ins.setdefault((d['from'], d['held_by'] == frame), {'n': 0, 'cells': collections.Counter(), 'ports': [], 'lost': 0}); e['n'] += 1; e['ports'].append(d['port'])
+    for d in W.get(m, {}).get('doors', []):
+        e = ins.setdefault((d['from'], d['held_by'] == frame), {'n': 0, 'cls': collections.Counter(), 'ports': [], 'lost': 0}); e['n'] += 1; e['ports'].append(d['port'])
         cs = {cof(t) for t in d.get('lands_at', [])} - {None}
         if not cs: e['lost'] += 1
-        for c in cs: e['cells'][c] += 1
+        for c in cs: e['cls'][c] += 1
     outs = collections.OrderedDict()
     for x_, w_ in W.items():
         for d in w_['doors']:
             if d['from'] != m: continue
-            e = outs.setdefault((x_, d['held_by'] == frame), {'n': 0, 'cells': collections.Counter(), 'ports': []}); e['n'] += 1; e['ports'].append(d['port'])
+            e = outs.setdefault((x_, d['held_by'] == frame), {'n': 0, 'cls': collections.Counter(), 'ports': []}); e['n'] += 1; e['ports'].append(d['port'])
             c = cof(d['portId'])
-            if c: e['cells'][c] += 1
-    for i, ((other, host), e) in enumerate(sorted(ins.items())):
-        y = Y0 + RG + i * 42; sub = f'{e["n"]} door{"s" if e["n"] != 1 else ""} in' + (f' · through {frame}' if host else '')
-        tip = f'{other} calls {m} through {e["n"]} door{"s" if e["n"] != 1 else ""}: {", ".join(sorted(e["ports"]))}.' + (f' The connecting piece is in {frame}.' if host else '') + (f' {e["lost"]} could not be traced to a class.' if e['lost'] else '') + ' Click to open the two.'
-        o.append(chip(6, y, other, sub, host, pair_id(other, m), tip))
-        for c, n in sorted(e['cells'].items(), key=str):
-            x, cy_, w, h = box(c); gy = cy_ - 24; x2 = x + w / 2 - 22
-            front.append(f'<path class="wi{" wh" if host else ""}" style="stroke-width:{1 + math.log2(n) * .7:.1f}" d="M156 {y + 17}C{XL - 4} {y + 17} {156} {gy} {XL + 14} {gy}H{x2 - 8}Q{x2} {gy} {x2} {gy + 8}V{cy_ - 2}"{mk}/>')
-    for i, ((other, host), e) in enumerate(sorted(outs.items())):
-        y = Y0 + RG + i * 42; sub = f'{e["n"]} door{"s" if e["n"] != 1 else ""} out' + (f' · through {frame}' if host else '')
-        tip = f'{m} calls {other} through {e["n"]} door{"s" if e["n"] != 1 else ""}: {", ".join(sorted(e["ports"]))}.' + (f' The connecting piece is in {frame}.' if host else '') + ' Click to open the two.'
-        o.append(chip(XR, y, other, sub, host, pair_id(m, other), tip))
-        for c, n in sorted(e['cells'].items(), key=str):
-            x, cy_, w, h = box(c); gy = cy_ + h + 22; x1 = x + w / 2 + 22; xe = GX + GW + 6
-            front.append(f'<path class="wo{" wh" if host else ""}" style="stroke-width:{1 + math.log2(n) * .7:.1f}" d="M{x1} {cy_ + h}V{gy - 8}Q{x1} {gy} {x1 + 8} {gy}H{xe - 10}C{XR - 4} {gy} {xe} {y + 17} {XR - 2} {y + 17}"{mk}/>')
-    side_h = Y0 + RG + max(len(ins), len(outs)) * 42
-    # ---- stored data and other programs, beneath
-    items = collections.OrderedDict()
-    for r in W[m].get('reach', []):
-        key = ('schema', r['schema']) if r['to'] == 'schema' else ('outside', r['name'])
-        e = items.setdefault(key, {'cells': {}, 'owner': r.get('owner')})
-        for t in r.get('class_ids', []):
-            c = cof(t)
-            if c: e['cells'][c] = e['cells'].get(c, False) or bool(r.get('write'))
+            if c: e['cls'][c] += 1
+    for side, group in (('in', ins), ('out', outs)):
+        for i, ((other, host), e) in enumerate(sorted(group.items())):
+            yy = Y0 + 26 + i * 44; key = f'{side}-{other}-{int(host)}'; hl = ' '.join(idx[c] for c in e['cls'])
+            sub = f'{e["n"]} door{"s" if e["n"] != 1 else ""} {side}' + (f' · via {frame}' if host else '')
+            if side == 'in':
+                tip = f'{other} calls {m} through {e["n"]} door{"s" if e["n"] != 1 else ""}: {", ".join(sorted(e["ports"]))}.' + (f' The connecting piece is in {frame}.' if host else '') + (f' {e["lost"]} not traced to a class.' if e['lost'] else '') + ' Click to open the two.'
+                o.append(chip(6, yy, other, sub, host, pair_id(other, m), tip, hl, key))
+                for c in e['cls']:
+                    x, y, w, h = pos[c]; gy = y - 8
+                    front.append(f'<path class="dl{" h" if host else ""}" data-k="{key}" data-c="{idx[c]}" d="M156 {yy + 17}C{XL} {yy + 17} {XL - 10} {gy} {XL + 20} {gy}H{x + 10}V{y - 2}"{mk}/>')
+            else:
+                tip = f'{m} calls {other} through {e["n"]} door{"s" if e["n"] != 1 else ""}: {", ".join(sorted(e["ports"]))}.' + (f' The connecting piece is in {frame}.' if host else '') + ' Click to open the two.'
+                o.append(chip(XR, yy, other, sub, host, pair_id(m, other), tip, hl, key))
+                for c in e['cls']:
+                    x, y, w, h = pos[c]; gy = y + h + 5; xe = GX + GW + 18
+                    front.append(f'<path class="dl{" h" if host else ""}" data-k="{key}" data-c="{idx[c]}" d="M{x + w - 14} {y + h}V{gy}H{xe}C{XR - 8} {gy} {xe + 6} {yy + 17} {XR - 2} {yy + 17}"{mk}/>')
+    side_h = Y0 + 26 + max(len(ins), len(outs)) * 44
+
     keys = sorted(items, key=lambda k: (k[0] != 'schema', items[k]['owner'] != m, k[1]))
-    BY = max(GB, side_h) + 44; step = min(118, (LW + GW) / max(1, len(keys)))
+    BY = max(GB, side_h) + 36; step = min(120, (LBL + GW) / max(1, len(keys)))
+    static = sum(len(items[k]['cls']) for k in keys) <= 30
     for i, key in enumerate(keys):
-        e = items[key]; cx = XL + step * (i + .5)
-        for c, wr in sorted(e['cells'].items(), key=str):
-            x, y, w, h = box(c); x1, y1 = x + w / 2 + 18, y + h
-            cls = ('ws' + ('' if wr else ' rd')) if key[0] == 'schema' else 'wp'
-            back.append(f'<path class="{cls}" d="M{x1} {y1}C{x1} {y1 + (BY - y1) * .5} {cx} {BY - (BY - y1) * .4} {cx} {BY - 8}"/>')
+        e = items[key]; cx = XL + step * (i + .5); kk = f'st{i}'; hl = ' '.join(idx[c] for c in e['cls'])
+        for c, wr in e['cls'].items():
+            x, y, w, h = pos[c]; x1 = x + w - 7
+            cls = ('sl' + ('' if wr else ' rd')) if key[0] == 'schema' else 'sl p'
+            sty = '' if static else ' style="display:none"'
+            back.append(f'<path class="{cls}" data-k="{kk}" data-c="{idx[c]}"{sty} d="M{x1} {y + h}C{x1} {y + h + (BY - y) * .5} {cx} {BY - (BY - y) * .35} {cx} {BY - 8}"/>')
         if key[0] == 'schema':
             own = e['owner'] == m; who = 'its own' if own else f"owned by {e['owner']}" if e['owner'] else 'no owner in the facts'
-            o.append(f'<g class="exit schema{"" if own else " fo"}"><title>{esc(key[1])} schema, {who}. Solid line: a class there writes it. Dashed: only reads.</title><ellipse cx="{cx}" cy="{BY + 22}" rx="20" ry="6"/><rect x="{cx - 20}" y="{BY}" width="40" height="22" stroke="none"/><path d="M{cx - 20} {BY}V{BY + 22}M{cx + 20} {BY}V{BY + 22}" fill="none"/><ellipse cx="{cx}" cy="{BY}" rx="20" ry="6"/></g>'
-                     f'<text class="cs" x="{cx}" y="{BY + 44}" text-anchor="middle">{esc(key[1])}</text>' + ('' if own else f'<text class="cs" x="{cx}" y="{BY + 56}" text-anchor="middle">{esc(e["owner"] or "no owner")}</text>'))
+            o.append(f'<g class="exit schema{"" if own else " fo"}" data-hl="{hl}" data-k="{kk}"><title>{esc(key[1])} schema, {who}: {len(e["cls"])} class{"es" if len(e["cls"]) != 1 else ""} here touch it. Point to light them.</title><ellipse cx="{cx}" cy="{BY + 22}" rx="20" ry="6"/><rect x="{cx - 20}" y="{BY}" width="40" height="22" stroke="none"/><path d="M{cx - 20} {BY}V{BY + 22}M{cx + 20} {BY}V{BY + 22}" fill="none"/><ellipse cx="{cx}" cy="{BY}" rx="20" ry="6"/>'
+                     f'<text class="cs" x="{cx}" y="{BY + 44}" text-anchor="middle">{esc(key[1])}</text>' + ('' if own else f'<text class="cs" x="{cx}" y="{BY + 56}" text-anchor="middle">{esc(e["owner"] or "no owner")}</text>') + '</g>')
         else:
             wd = len(key[1]) * 6 + 14
-            o.append(f'<g><title>{esc(key[1])}: another program</title><rect class="prog" x="{cx - wd / 2:.0f}" y="{BY}" width="{wd:.0f}" height="20" rx="6"/><text class="cs" style="fill:var(--fg)" x="{cx}" y="{BY + 14}" text-anchor="middle">{esc(key[1])}</text></g>')
+            o.append(f'<g data-hl="{hl}" data-k="{kk}"><title>{esc(key[1])}: another program; {len(e["cls"])} class{"es" if len(e["cls"]) != 1 else ""} here call it. Point to light them.</title><rect class="prog" x="{cx - wd / 2:.0f}" y="{BY}" width="{wd:.0f}" height="20" rx="6"/><text class="cs" style="fill:var(--fg)" x="{cx}" y="{BY + 14}" text-anchor="middle">{esc(key[1])}</text></g>')
     Ht = BY + 70
-    svg = f'<svg class="mv" viewBox="0 0 {Wd} {Ht}" width="100%" role="img"><title>{esc(m)}, opened</title><desc>The layers of {esc(m)} as rows, its classes sorted by what they do as columns, the calls between them, and what crosses its edge.</desc>' + ''.join(bands) + ''.join(back) + ''.join(o) + ''.join(front) + '</svg>'
-    # ---- the words: what each function means here, and what could not be drawn
-    present = collections.Counter(); kinds_in = collections.defaultdict(collections.Counter); rule_in = collections.defaultdict(collections.Counter)
-    for t in mine:
-        f = fn(t); k = (K.get(t) or {}).get('kind') or 'unclassified'; present[f] += 1; kinds_in[f][k] += 1; rule_in[(f, k)][(K.get(t) or {}).get('rule') or 'no rule'] += 1
-    trs = ''.join(f'<tr><td><b>{esc(f[1])}</b></td><td>{present[f[0]]}</td><td>{esc(f[2])}</td><td>'
-                  + '; '.join(f'{n} {esc(k)} <span style="color:var(--mu)">({esc(rule_in[(f[0], k)].most_common(1)[0][0])})</span>' for k, n in kinds_in[f[0]].most_common()) + '</td></tr>' for f in FUNCTIONS if present[f[0]])
+
+    edges = sorted({(idx[a], idx[b]) for (a, b) in D['calls'] if a in pos and b in pos and fn(b) != 'data' and fn(a) != 'data'})
+    alls = len(edges) <= ALL_WIRES_UNDER
+    wdata = json.dumps({'p': {idx[t]: [round(v, 1) for v in pos[t]] for t in pos}, 'e': [list(e) for e in edges], 'all': alls, 'm': f'{prefix}a'}, separators=(',', ':'))
+    svg = (f'<svg class="mv" viewBox="0 0 {Wd} {Ht}" width="100%" role="img"><title>{esc(m)}, opened</title><desc>Every class of {esc(m)} in its layer, marked by what it does, with the calls between them and what crosses its edge.</desc>'
+           f'<script type="application/json" class="mvdata">{wdata}</script>'
+           + ''.join(head) + ''.join(bandsvg) + ''.join(back) + '<g class="wires"></g>' + ''.join(o) + ''.join(front) + '</svg>')
+
+    kinds_in = collections.defaultdict(collections.Counter)
+    for t in mine: kinds_in[fn(t)][kind(t)] += 1
+    trs = ''.join(f'<tr><td><b>{esc(f[1])}</b></td><td>{fcount[f[0]]}</td><td>{esc(f[2])}</td><td>' + '; '.join(f'{n} {esc(k)}' for k, n in kinds_in[f[0]].most_common()) + '</td></tr>' for f in FUNCTIONS if fcount[f[0]])
     lost_t = ', '.join(f'{n} {long}{"s" if n != 1 else ""}' for k, long, g in KINDS for n in [lost[k]] if n)
-    note = (f'<p class="note"><b>How to read it.</b> Rows are the layers of {esc(m)}. Columns are what a class does. A box holds the classes of one layer that do one thing: the number, and the two largest by name. '
-            'A gray wire: classes of one box call classes of the other; thicker means more pairs; ⟲ counts calls inside one box. A dashed wire: classes of one box fill in interfaces of the other. '
-            f'Shapes above a box: ways in that first arrive there (blue: written in {esc(frame)}). Left: who calls in, and the box each call lands in. Right: who this group calls, from the box that holds the interface it calls through. '
-            f'Blue edge: the connecting piece is in {esc(frame)}. Beneath: every schema and other program a class here touches (orange outline: another group owns it). <b>Click a group at the side to open the two together.</b></p>'
-            f'<table class="fn"><tr><th>Function</th><th>Classes</th><th>What it means</th><th>Kinds here, and the rule that sorted most of them</th></tr>{trs}</table>'
-            '<p class="note"><b>Not drawn:</b> calls into the data column, and a call made through an interface is drawn to the interface, not to the class that fills it in (follow the dashed wire for that).'
-            + (f' {lost_t} could not be followed to a class.' if lost_t else '') + ' The seven functions are a proposal: which kind falls under which is the one thing chosen by hand here.</p>')
+    off = f'There are {len(edges)}; the switch under the picture draws them all.'
+    note = (f'<p class="note"><label><input type="checkbox" class="mvall"> Show every call between classes ({len(edges)})</label></p>'
+            f'<p class="note"><b>How to read it.</b> Each row is a layer of {esc(m)}, and every class in it is drawn. The fill says what the class does (legend at the top). Classes that only carry values are the small tiles at the bottom of a row; point at one for its name. '
+            f'Calls between classes: {off} <b>Point at a class</b> to see only what it calls (dark) and what calls it (orange). '
+            f'Shapes in a class (■ typed command, ● web path, ▲ timer): ways in that first arrive there, blue when written in {esc(frame)}. Marks at its right end: it writes (filled) or only reads (open) a schema, or calls another program (square). '
+            f'Left: who calls in, with a line to each class a call lands in. Right: who {esc(m)} calls, from the interface it calls through. Blue: the connecting piece is in {esc(frame)}. Beneath: schemas and programs; point at one to light the classes that touch it. '
+            '<b>Click a group at the side to open the two together.</b></p>'
+            f'<table class="fn"><tr><th>Function</th><th>Classes</th><th>What it means</th><th>Kinds here</th></tr>{trs}</table>'
+            '<p class="note"><b>Not drawn:</b> calls into data classes. A call through an interface goes to the interface, not to the class that fills it in.'
+            + (f' {lost_t} could not be followed to a class.' if lost_t else '') + ' Which kind falls under which function is the one thing chosen by hand here, and is a proposal.</p>')
     return svg, note
