@@ -71,7 +71,7 @@ CSS = """.mv .band{fill:var(--mod);stroke:var(--bd);stroke-width:.5}.mv .ch rect
 .mv .chip rect{fill:var(--bg);stroke:var(--ucs);stroke-width:1}.mv .chip.h rect{stroke:var(--ho)}.go{cursor:pointer}.go:hover rect{fill:var(--uc)}.go:hover text.h{text-decoration:underline}
 .mv .cs{font-size:10px;fill:var(--mu)}.mv .lt2{font-size:12.5px;font-weight:500}.mv .mk.w{fill:var(--rps)}.mv .mk.r{fill:var(--bg);stroke:var(--rps);stroke-width:1.2}.mv .mk.p{fill:var(--bg);stroke:var(--ads);stroke-width:1.2}
 .mv .gw{fill:var(--fg);font-size:9px}.mv .gw.h{fill:var(--ho)}.mv .fo ellipse,.mv .fo rect,.mv .fo path{stroke:var(--co)}.mv .lg text{font-size:11px;fill:var(--fg)}
-table.fn{max-width:1100px;margin:8px auto;border-collapse:collapse;font-size:13px}table.fn td,table.fn th{text-align:left;vertical-align:top;padding:4px 10px 4px 0;border-top:1px solid var(--bd)}table.fn th{font-weight:500;border-top:none;color:var(--mu)}"""
+#mvtip{position:fixed;display:none;z-index:10;max-width:420px;white-space:pre-line;font-size:12px;line-height:1.4;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.15)}table.fn{max-width:1100px;margin:8px auto;border-collapse:collapse;font-size:13px}table.fn td,table.fn th{text-align:left;vertical-align:top;padding:4px 10px 4px 0;border-top:1px solid var(--bd)}table.fn th{font-weight:500;border-top:none;color:var(--mu)}"""
 
 JS = r"""
 document.querySelectorAll('svg.mv').forEach(svg=>{
@@ -90,6 +90,10 @@ document.querySelectorAll('svg.mv').forEach(svg=>{
     g.addEventListener('mouseenter',()=>{const o=out[i]||[],n=inn[i]||[];focus([i,...o,...n],[...svg.querySelectorAll(`[data-c~="${i}"]`)]);
       o.forEach(b=>tmp.push(mk(i,b,'on')));n.forEach(a=>tmp.push(mk(a,i,'on in')))});
     g.addEventListener('mouseleave',clear)});
+  let tip=document.getElementById('mvtip'); if(!tip){tip=document.createElement('div');tip.id='mvtip';document.body.appendChild(tip)}
+  svg.querySelectorAll('g.ch, g[data-hl]').forEach(g=>{const t=g.querySelector('title'); if(!t) return; const txt=t.textContent; t.remove(); g.dataset.tip=txt;
+    g.addEventListener('mousemove',e=>{tip.textContent=g.dataset.tip;tip.style.display='block';tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY+14)+'px'});
+    g.addEventListener('mouseleave',()=>{tip.style.display='none'})});
   svg.querySelectorAll('[data-hl]').forEach(g=>{g.addEventListener('mouseenter',()=>focus(g.dataset.hl.split(' '),[...svg.querySelectorAll(`[data-k="${g.dataset.k}"]`)]));g.addEventListener('mouseleave',clear)});
 });
 """
